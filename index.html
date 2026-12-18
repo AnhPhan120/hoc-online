@@ -202,8 +202,10 @@
   .tile-warn{position:absolute;inset:0;display:none;flex-direction:column;gap:6px;align-items:center;justify-content:center;
     background:rgba(40,8,12,.82);color:#fecaca;font-weight:600;font-size:13px;text-align:center;padding:8px}
   .tile.bad .tile-warn{display:flex}
-  .tile-actions{position:absolute;top:8px;right:8px;display:flex;gap:4px;opacity:0;transition:opacity .15s;z-index:2}
-  .tile:hover .tile-actions{opacity:1}
+  .tile-actions{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:2}
+  .tile-actions button{display:none!important}
+  .tile:hover .tile-actions button:not(:disabled){display:inline-flex!important}
+  .tile-actions button[data-a=mute].live{display:inline-flex!important;background:rgba(239,68,68,.85);border-color:transparent}
   .tile-actions button{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;font-size:12px;border-radius:8px;
     background:rgba(10,14,22,.8);backdrop-filter:blur(6px);border:1px solid var(--line2)}
   .tile-actions button:hover{background:var(--danger)}
@@ -248,6 +250,30 @@
     radial-gradient(700px 400px at 50% 0%,rgba(91,124,250,.16),transparent 60%),var(--bg)}
   #endScreen .card{text-align:center}
   #endScreen .big-ic{background:var(--accent-soft);color:#a9bbff}
+
+  /* ---------- Tab bên phải của chủ phòng ---------- */
+  .side-tabs{display:flex;gap:4px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+  .stab{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 6px;font-size:13px;font-weight:600;
+    color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .stab svg{width:16px;height:16px}
+  .stab:hover{color:var(--text)}
+  .stab.sel{color:var(--text);border-bottom-color:var(--accent)}
+  .count.red{background:var(--danger);color:#fff}
+  .people{flex:1;display:flex;flex-direction:column;min-height:0;padding:14px 14px 10px}
+  .people .sec-h h3{font-size:12px}
+  #peopleList{list-style:none;margin:0;padding:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+  .person{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+  .person .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:0 0 auto}
+  .pinfo{flex:1;min-width:0;display:flex;flex-direction:column}
+  .pinfo b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pinfo small{font-size:11.5px;color:var(--muted)}
+  .pinfo small.warn{color:#fca5a5}
+  .person .btn.sm{padding:6px 9px}
+  .person .btn.sm svg{width:14px;height:14px}
+  .pkick:hover{background:var(--danger)!important}
+  .empty-note{color:var(--muted);font-size:13px;text-align:center;padding:24px 8px}
+  .hint{transition:opacity .6s}
+  .hint.gone{opacity:0}
 
   /* ---------- CHỌN PHÔNG NỀN ---------- */
   .popover{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;width:min(440px,94vw);
@@ -382,8 +408,18 @@
         hoặc <b>Toàn màn hình</b> và bật <b>“Chia sẻ âm thanh”</b> để học viên nghe được âm thanh web / video.</div>
     </div>
     <aside class="side" id="hChatPanel">
-      <div class="chat">
-        <div class="sec-h"><h3><i data-icon="chat"></i>Trò chuyện</h3>
+      <div class="side-tabs">
+        <button id="tabChat" class="stab sel"><i data-icon="chat"></i>Trò chuyện <span id="tabUnread" class="count red hidden">0</span></button>
+        <button id="tabPeople" class="stab"><i data-icon="users"></i>Người tham gia <span id="peopleCount" class="count">0</span></button>
+      </div>
+      <div id="peoplePane" class="people hidden">
+        <div class="sec-h"><h3>Học viên trong phòng</h3>
+          <button id="peopleMuteAll" class="btn sm" title="Tắt mic tất cả học viên"><i data-icon="muteAll"></i>Tắt mic tất cả</button></div>
+        <p id="peopleEmpty" class="empty-note">Chưa có học viên nào. Gửi mã phòng để mọi người vào lớp.</p>
+        <ul id="peopleList"></ul>
+      </div>
+      <div class="chat" id="hChatPane">
+        <div class="sec-h"><h3>Tin nhắn cả lớp</h3>
           <button id="hChatLock" class="btn sm" title="Khóa / mở chat của học viên"></button></div>
         <div id="hChatLog" class="chat-log"></div>
         <form id="hChatForm" class="chat-form" autocomplete="off">

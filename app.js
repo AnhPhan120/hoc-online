@@ -462,6 +462,10 @@ function enterHostView() {
   }
   H.startedAt = Date.now();
   startTimer('hostTimer', H.startedAt);
+  // Dòng gợi ý chỉ hiện ~5 giây rồi mờ dần và ẩn (bấm vào để ẩn ngay)
+  const hideHint = () => { const h = $('hostHint'); h.classList.add('gone'); setTimeout(() => h.classList.add('hidden'), 600); };
+  setTimeout(hideHint, 5000);
+  $('hostHint').onclick = hideHint;
   createSelfTile();
   pushVideo();
   updateHostButtons();
@@ -555,10 +559,13 @@ function updateChatToggle() {
   b.classList.toggle('on', !chatPanelHidden());
   $('hUnread').textContent = H.unread > 99 ? '99+' : H.unread;
   $('hUnread').classList.toggle('hidden', H.unread === 0);
+  $('tabUnread').textContent = H.unread > 99 ? '99+' : H.unread;
+  $('tabUnread').classList.toggle('hidden', H.unread === 0);
 }
 $('hChatToggle').onclick = () => {
   $('hChatPanel').classList.toggle('hidden');
-  if (!chatPanelHidden()) { H.unread = 0; const log = $('hChatLog'); log.scrollTop = log.scrollHeight; }
+  if (!chatPanelHidden() && H.sideTab === 'chat') { H.unread = 0; const log = $('hChatLog'); log.scrollTop = log.scrollHeight; }
+  renderPeople();
   updateChatToggle();
   layoutTiles();
 };
@@ -821,12 +828,8 @@ function renderTile(p) {
         <button data-a="mute" title="Tắt mic học viên này">${icon('micOff')}Tắt mic</button>
         <button data-a="kick" title="Mời ra khỏi phòng">${icon('leave')}Mời ra</button>
       </div>`;
-    el.querySelector('[data-a=mute]').onclick = () => { sendTo(p, { type: 'mute' }); toast('Đã tắt mic ' + p.name); };
-    el.querySelector('[data-a=kick]').onclick = () => {
-      if (!confirm('Mời ' + p.name + ' ra khỏi phòng?')) return;
-      sendTo(p, { type: 'kick' });
-      setTimeout(() => removeP(p.id), 300);
-    };
+    el.querySelector('[data-a=mute]').onclick = () => muteOne(p);
+    el.querySelector('[data-a=kick]').onclick = () => kickOne(p);
     $('tiles').appendChild(el);
     p.tile = el;
   }
@@ -836,11 +839,78 @@ function renderTile(p) {
   const av = p.tile.querySelector('.avatar i');
   if (av.textContent !== initials(p.name)) { av.textContent = initials(p.name); av.style.background = avatarColor(p.name); }
   p.tile.querySelector('.tmicw').innerHTML = micBadge(p.mic);
+  const mb = p.tile.querySelector('[data-a=mute]');
+  mb.classList.toggle('live', !!p.mic);            // đang bật mic → nút tắt mic luôn hiện sẵn
+  mb.disabled = !p.mic;
   const warn = p.stream && (!p.cam || !p.remoteCamOk) ? 'Camera đã tắt' : '';
   p.tile.querySelector('.wtext').textContent = warn;
   p.tile.classList.toggle('bad', !!warn);
   p.tile.classList.toggle('nocam', !p.stream);     // đang kết nối → hiện ảnh đại diện
   updateCount();
+  renderPeople();
+}
+
+/* ---------- Chủ phòng: tắt mic / mời ra từng người ---------- */
+function muteOne(p) {
+  if (!p.mic) { toast(p.name + ' đang tắt mic rồi.'); return; }
+  sendTo(p, { type: 'mute' });
+  p.mic = false; renderTile(p); broadcastRoster();   // cập nhật ngay, học viên sẽ xác nhận lại
+  toast('Đã tắt mic ' + p.name);
+}
+function kickOne(p) {
+  if (!confirm('Mời ' + p.name + ' ra khỏi phòng?')) return;
+  sendTo(p, { type: 'kick' });
+  setTimeout(() => removeP(p.id), 300);
+}
+
+/* ---------- Tab "Người tham gia" ---------- */
+H.sideTab = 'chat';
+function setSideTab(tab) {
+  H.sideTab = tab;
+  $('tabChat').classList.toggle('sel', tab === 'chat');
+  $('tabPeople').classList.toggle('sel', tab === 'people');
+  $('hChatPane').classList.toggle('hidden', tab !== 'chat');
+  $('peoplePane').classList.toggle('hidden', tab !== 'people');
+  if (tab === 'chat') { H.unread = 0; updateChatToggle(); const log = $('hChatLog'); log.scrollTop = log.scrollHeight; }
+  else renderPeople();
+}
+$('tabChat').onclick = () => setSideTab('chat');
+$('tabPeople').onclick = () => setSideTab('people');
+$('peopleMuteAll').onclick = () => $('hMuteAll').click();
+function renderPeople() {
+  if (state.role !== 'host') return;
+  const list = [...H.participants.values()];
+  $('peopleCount').textContent = list.length;
+  if (H.sideTab !== 'people' || chatPanelHidden()) return;
+  const ul = $('peopleList');
+  ul.innerHTML = '';
+  $('peopleEmpty').classList.toggle('hidden', list.length > 0);
+  for (const p of list) {
+    const li = document.createElement('li');
+    li.className = 'person';
+    li.dataset.id = p.id;
+    const av = document.createElement('span'); av.className = 'av';
+    av.textContent = initials(p.name); av.style.background = avatarColor(p.name);
+    const info = document.createElement('div'); info.className = 'pinfo';
+    const nm = document.createElement('b'); nm.textContent = p.name;
+    const camBad = !!p.stream && (!p.cam || !p.remoteCamOk);
+    const st = document.createElement('small');
+    st.textContent = (p.mic ? 'Đang bật mic' : 'Mic tắt') + ' · ' + (!p.stream ? 'Đang kết nối' : camBad ? 'Camera tắt' : 'Camera bật');
+    if (camBad) st.classList.add('warn');
+    info.append(nm, st);
+    const mute = document.createElement('button');
+    mute.className = 'btn sm pmute' + (p.mic ? ' off' : '');
+    mute.innerHTML = icon(p.mic ? 'micOff' : 'micOff') + (p.mic ? 'Tắt mic' : 'Đã tắt');
+    mute.disabled = !p.mic;
+    mute.title = p.mic ? 'Tắt mic ' + p.name : p.name + ' đang tắt mic';
+    mute.onclick = () => muteOne(p);
+    const kick = document.createElement('button');
+    kick.className = 'btn sm pkick'; kick.title = 'Mời ' + p.name + ' ra khỏi phòng';
+    kick.innerHTML = icon('leave');
+    kick.onclick = () => kickOne(p);
+    li.append(av, info, mute, kick);
+    ul.appendChild(li);
+  }
 }
 
 function updateCount() {
@@ -851,6 +921,7 @@ function updateCount() {
 function sendTo(p, m) { try { if (p.conn && p.conn.open) p.conn.send(m); } catch (e) {} }
 function broadcast(m) { for (const p of H.participants.values()) sendTo(p, m); }
 function broadcastRoster() {
+  renderPeople();
   broadcast({
     type: 'roster',
     host: { name: state.name, mic: !!(H.micTrack && H.micTrack.enabled) },
@@ -1127,7 +1198,7 @@ function hostPostChat(m) {
   H.chat.push(m);
   if (H.chat.length > 100) H.chat.shift();
   renderChatMsg('hChatLog', m, 'host');
-  if (chatPanelHidden() && m.role === 'student') { H.unread++; updateChatToggle(); }
+  if ((chatPanelHidden() || H.sideTab !== 'chat') && m.role === 'student') { H.unread++; updateChatToggle(); }
   broadcast({ type: 'chat', msg: m });
 }
 function hostSystem(text) { hostPostChat({ role: 'system', text }); }

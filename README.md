@@ -6,7 +6,8 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
 
 ## Tính năng
 - **Chủ phòng:** chia sẻ màn hình kèm âm thanh web / video đang phát, bật/tắt mic và camera,
-  tắt mic từng người hoặc cả lớp, mời học viên ra, khóa chat, kết thúc buổi học.
+  tắt mic từng người (ngay trên ô camera hoặc tab “Người tham gia”) hoặc cả lớp, mời học viên ra,
+  khóa chat, kết thúc buổi học.
 - **Học viên:** chỉ xem bài giảng, chat và bật/tắt mic của mình.
   **Bắt buộc bật camera:** tắt camera thì màn hình bài giảng bị che và tắt tiếng.
 - Mọi người nghe được nhau khi bật mic. Có khung chat (chủ phòng khóa được chat).
