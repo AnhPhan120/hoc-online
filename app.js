@@ -30,18 +30,20 @@ function setLobbyBusy(b) { $('createBtn').disabled = $('joinBtn').disabled = b; 
 // Tên: bỏ ký tự điều khiển, gộp khoảng trắng, tối đa 30 ký tự; hợp lệ khi có ≥ 2 ký tự và có chữ cái
 function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
 function validName(n) { return n.length >= 2 && /\p{L}/u.test(n); }
-function nameError(msg) {
-  const f = $('nameInput');
+// Mỗi khung có ô tên riêng: chủ phòng (hostNameInput) và học viên (nameInput)
+function nameError(inputId, msg) {
+  const f = $(inputId), err = $(inputId === 'hostNameInput' ? 'hostNameErr' : 'nameErr');
   f.classList.add('invalid');
-  $('nameErr').textContent = msg;
-  $('nameErr').classList.remove('hidden');
+  err.textContent = msg;
+  err.classList.remove('hidden');
   f.focus();
 }
-function getName() {
-  const n = cleanName($('nameInput').value);
-  if (!n) { nameError('Bạn phải nhập họ và tên trước khi vào phòng.'); return null; }
-  if (!validName(n)) { nameError('Tên chưa hợp lệ: cần ít nhất 2 ký tự và có chữ cái (VD: Nguyễn Văn A).'); return null; }
-  $('nameInput').value = n;
+function getName(inputId) {
+  const n = cleanName($(inputId).value);
+  const action = inputId === 'hostNameInput' ? 'tạo phòng' : 'vào phòng';
+  if (!n) { nameError(inputId, 'Bạn phải nhập họ và tên trước khi ' + action + '.'); return null; }
+  if (!validName(n)) { nameError(inputId, 'Tên chưa hợp lệ: cần ít nhất 2 ký tự và có chữ cái (VD: Nguyễn Văn A).'); return null; }
+  $(inputId).value = n;
   localStorage.setItem('lophoc-name', n);
   return n;
 }
@@ -112,9 +114,15 @@ function startTimer(elId, since) {
 }
 
 /* ---------- Sảnh ---------- */
-$('nameInput').value = localStorage.getItem('lophoc-name') || '';
-$('nameInput').addEventListener('input', () => { $('nameInput').classList.remove('invalid'); $('nameErr').classList.add('hidden'); });
-$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') (document.getElementById('lobby').classList.contains('invite') ? startStudent : () => {})(); });
+for (const [inp, err] of [['hostNameInput', 'hostNameErr'], ['nameInput', 'nameErr']]) {
+  $(inp).value = localStorage.getItem('lophoc-name') || '';
+  $(inp).addEventListener('input', () => { $(inp).classList.remove('invalid'); $(err).classList.add('hidden'); });
+}
+$('hostNameInput').addEventListener('keydown', e => { if (e.key === 'Enter') startHost(); });
+$('nameInput').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
+});
 const hashCode = location.hash.replace('#', '').trim().toUpperCase();
 if (hashCode) $('codeInput').value = hashCode;
 // Mở bằng link mời → màn hình "Tham gia lớp học", hỏi tên ngay
@@ -123,7 +131,7 @@ function setInviteMode(on) {
   $('lobbyTitle').textContent = on ? 'Tham gia lớp học' : 'Bắt đầu';
   $('lobbySub').textContent = on
     ? 'Bạn được mời vào phòng ' + $('codeInput').value + '. Nhập họ và tên để chủ phòng biết bạn là ai.'
-    : 'Nhập tên rồi tạo lớp mới hoặc vào lớp bằng mã.';
+    : 'Tạo lớp mới hoặc vào lớp bằng mã phòng.';
   $('joinBtn').classList.toggle('primary', on);
 }
 if (/^[A-Z0-9]{6}$/.test(hashCode)) { setInviteMode(true); setTimeout(() => $('nameInput').focus(), 50); }
@@ -157,7 +165,7 @@ const H = {
 };
 
 async function startHost() {
-  const name = getName(); if (!name) return;
+  const name = getName('hostNameInput'); if (!name) return;
   setLobbyBusy(true);
   lobbyMsg('Đang xin quyền camera và micro…');
   H.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -953,7 +961,7 @@ const S = {
 const CAM_CONSTRAINTS = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } };
 
 async function startStudent() {
-  const name = getName(); if (!name) return;
+  const name = getName('nameInput'); if (!name) return;
   const code = $('codeInput').value.trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) { lobbyMsg('Mã phòng gồm 6 ký tự.'); return; }
   setLobbyBusy(true);
