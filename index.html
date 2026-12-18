@@ -249,6 +249,25 @@
   #endScreen .card{text-align:center}
   #endScreen .big-ic{background:var(--accent-soft);color:#a9bbff}
 
+  /* ---------- CHỌN PHÔNG NỀN ---------- */
+  .popover{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;width:min(440px,94vw);
+    max-height:calc(100vh - 120px);overflow:auto;background:rgba(18,24,38,.97);backdrop-filter:blur(14px);
+    border:1px solid var(--line2);border-radius:18px;padding:16px;box-shadow:var(--shadow);animation:pop .15s ease-out}
+  .pop-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .pop-h b{font-size:15px}
+  .bg-prev{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9}
+  .bg-prev video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .bg-prev span{position:absolute;left:8px;top:8px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(10,14,22,.7)}
+  .bg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .bg-opt{display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:6px;border-radius:12px;border:1px solid var(--line);
+    background:var(--surface2);text-align:center;transition:border-color .15s,background .15s}
+  .bg-opt:hover{background:var(--surface3)}
+  .bg-opt.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .bg-th{height:52px;border-radius:8px;display:grid;place-items:center;background:var(--surface3);color:var(--muted)}
+  .bg-th.strong{background:radial-gradient(circle at 50% 40%,#4a5a7a,#1d2433);color:#cfd8ea}
+  .bg-lb{font-size:11.5px;font-weight:500;color:var(--muted);line-height:1.2}
+  .bg-opt.sel .bg-lb{color:var(--text)}
+
   /* ---------- HỘP THOẠI ---------- */
   .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;
     background:rgba(5,8,14,.66);backdrop-filter:blur(4px);animation:pop .15s ease-out}
@@ -341,7 +360,7 @@
     <div class="bar-l">
       <div class="logo"><div class="logo-mark"><i data-icon="cap"></i></div></div>
       <span class="pill code">Mã phòng <b id="hostCode"></b>
-        <button id="copyBtn" title="Sao chép mã / link"><i data-icon="copy"></i></button></span>
+        <button id="copyBtn" title="Sao chép mã phòng"><i data-icon="copy"></i></button></span>
       <span class="pill"><i data-icon="clock"></i><b id="hostTimer">00:00</b></span>
     </div>
     <div class="bar-r">
@@ -377,6 +396,7 @@
   <footer class="controls">
     <button id="hMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
     <button id="hCam" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="hBg" class="ctl" title="Chọn phông nền camera"><span class="ic"><i data-icon="bg"></i></span><span class="lbl">Phông nền</span></button>
     <button id="hShare" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
     <button id="hRec" class="ctl" title="Ghi hình buổi học"><span class="ic"></span><span class="lbl"></span></button>
     <div class="sep"></div>
@@ -434,6 +454,7 @@
   </main>
   <footer class="controls">
     <button id="sMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="sBg" class="ctl" title="Chọn phông nền camera"><span class="ic"><i data-icon="bg"></i></span><span class="lbl">Phông nền</span></button>
     <button id="sFull" class="ctl"><span class="ic"><i data-icon="full"></i></span><span class="lbl">Toàn màn hình</span></button>
     <div class="sep"></div>
     <button id="sLeave" class="ctl end"><span class="ic"><i data-icon="leave"></i><span>Rời phòng</span></span><span class="lbl">&nbsp;</span></button>
@@ -449,6 +470,16 @@
     <button class="btn primary block" onclick="location.reload()">Về trang chính</button>
   </div>
 </section>
+
+<!-- ================= CHỌN PHÔNG NỀN (chủ phòng + học viên) ================= -->
+<div id="bgPanel" class="popover hidden" role="dialog" aria-label="Chọn phông nền">
+  <div class="pop-h"><b>Phông nền camera</b><button id="bgClose" class="btn sm" title="Đóng">Đóng</button></div>
+  <div class="bg-prev"><video id="bgPreview" autoplay muted playsinline></video><span>Xem trước</span></div>
+  <p id="bgStatus" class="rec-note hidden"></p>
+  <div id="bgOptions" class="bg-grid"></div>
+  <p class="rec-note">Phần tách người khỏi nền chạy ngay trên máy bạn, không gửi hình đi đâu.</p>
+  <input id="bgFile" type="file" accept="image/*" hidden>
+</div>
 
 <!-- ================= HỘP THOẠI GHI HÌNH ================= -->
 <div id="recDialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="recTitle">

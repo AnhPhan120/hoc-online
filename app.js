@@ -80,6 +80,10 @@ const ICONS = {
   login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
   rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  blur: '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/><path d="M2 6h1.5M2 12h1.5M2 18h1.5M20.5 6H22M20.5 12H22M20.5 18H22" stroke-dasharray="1 2"/>',
+  bg: '<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/>',
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
 };
 function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
@@ -112,6 +116,239 @@ function startTimer(elId, since) {
   };
   tick(); return setInterval(tick, 1000);
 }
+
+
+/* =========================================================
+   PHÔNG NỀN CAMERA (dùng cho cả chủ phòng và học viên)
+   Camera gốc → tách người khỏi nền bằng MediaPipe (chạy ngay trên máy,
+   không gửi hình đi đâu) → vẽ lên canvas với nền đã chọn → luồng gửi đi.
+   Luồng gửi đi là cố định, nên đổi phông nền không cần kết nối lại.
+   Mặc định: làm mờ phông nền.
+   ========================================================= */
+const MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+const BG_PRESETS = [
+  { id: 'none', label: 'Không' },
+  { id: 'blur-light', label: 'Mờ nhẹ', blur: 5 },
+  { id: 'blur', label: 'Làm mờ', blur: 12 },
+  { id: 'sky', label: 'Bầu trời', grad: ['#9ad0ff', '#2f7fd6'] },
+  { id: 'sunset', label: 'Hoàng hôn', grad: ['#ffd29a', '#e0705a'] },
+  { id: 'lavender', label: 'Oải hương', grad: ['#e3d9ff', '#8a77c9'] },
+  { id: 'board', label: 'Bảng xanh', grad: ['#46806a', '#1d3b2f'] },
+  { id: 'night', label: 'Tối', grad: ['#3a4357', '#12161f'] },
+  { id: 'upload', label: 'Ảnh của bạn' },
+];
+const FX = {
+  mode: 'blur', raw: null, out: null, W: 640, H: 360,
+  canvas: null, ctx: null, inCanvas: null, inCtx: null, maskCanvas: null, maskCtx: null, maskImg: null,
+  bgCache: {}, userImg: null, segmenter: null, segLoading: null, segFailed: false,
+  paused: false, gen: 0, video: null, worker: null, frames: 0,
+};
+
+// Bắt đầu xử lý camera, trả về luồng hình đã có phông nền để gửi đi / hiển thị
+FX.init = function (raw) {
+  const st = raw.getSettings ? raw.getSettings() : {};
+  let W = st.width || 640, H = st.height || 360;
+  const k = Math.min(1, 960 / W);                      // tối đa 960px ngang cho nhẹ máy
+  W = Math.round(W * k); H = Math.round(H * k);
+  FX.W = W; FX.H = H;
+  FX.canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  FX.ctx = FX.canvas.getContext('2d');
+  const iw = 320, ih = Math.round(320 * H / W);        // ảnh nhỏ để tách nền nhanh
+  FX.inCanvas = Object.assign(document.createElement('canvas'), { width: iw, height: ih });
+  FX.inCtx = FX.inCanvas.getContext('2d', { willReadFrequently: false });
+  FX.maskCanvas = Object.assign(document.createElement('canvas'), { width: iw, height: ih });
+  FX.maskCtx = FX.maskCanvas.getContext('2d');
+  FX.maskImg = FX.maskCtx.createImageData(iw, ih);
+  FX.ctx.fillStyle = '#000'; FX.ctx.fillRect(0, 0, W, H);
+  FX.out = FX.canvas.captureStream(30).getVideoTracks()[0];
+  const saved = localStorage.getItem('lophoc-bg');
+  FX.mode = BG_PRESETS.some(p => p.id === saved) && saved !== 'upload' ? saved : 'blur';
+  FX.setRaw(raw);
+  if (FX.mode !== 'none') FX.loadSegmenter();
+  return FX.out;
+};
+
+// Đổi nguồn camera (VD: học viên bật lại camera) – luồng gửi đi giữ nguyên
+FX.setRaw = function (raw) {
+  FX.raw = raw;
+  const g = ++FX.gen;
+  if (window.MediaStreamTrackProcessor) {
+    // Chrome/Edge: đọc thẳng từng khung hình camera – vẫn chạy khi tab bị ẩn lúc đang share
+    const reader = new MediaStreamTrackProcessor({ track: raw }).readable.getReader();
+    (async () => {
+      while (g === FX.gen) {
+        const { value: frame, done } = await reader.read();
+        if (done) break;
+        if (!FX.paused && g === FX.gen) FX.safeRender(frame);
+        frame.close();
+      }
+      try { reader.cancel(); } catch (e) {}
+    })().catch(() => {});
+  } else {
+    if (!FX.video) Object.assign(FX.video = document.createElement('video'), { muted: true, playsInline: true });
+    FX.video.srcObject = new MediaStream([raw]);
+    FX.video.play().catch(() => {});
+    if (!FX.worker) {
+      FX.worker = new Worker(URL.createObjectURL(new Blob(
+        ['let t;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}'], { type: 'text/javascript' })));
+      FX.worker.onmessage = () => { const v = FX.video; if (!FX.paused && v.readyState >= 2 && v.videoWidth) FX.safeRender(v); };
+      FX.worker.postMessage(40);
+    }
+  }
+};
+FX.stop = function () {
+  FX.gen++;
+  if (FX.worker) { FX.worker.terminate(); FX.worker = null; }
+  if (FX.out) FX.out.stop();
+};
+
+FX.safeRender = function (src) {
+  try { FX.render(src); FX.frames++; }
+  catch (e) {
+    console.warn('Lỗi phông nền:', e);
+    FX.segmenter = null; FX.segFailed = true;
+    setBgStatus('Bộ tách phông nền gặp lỗi trên máy này nên tạm tắt hiệu ứng. Camera vẫn hoạt động bình thường.');
+    try { FX.ctx.drawImage(src, 0, 0, FX.W, FX.H); } catch (e2) {}
+  }
+};
+
+FX.render = function (src) {
+  const c = FX.ctx, W = FX.W, H = FX.H;
+  const p = BG_PRESETS.find(x => x.id === FX.mode) || BG_PRESETS[0];
+  if (FX.mode === 'none' || !FX.segmenter || (FX.mode === 'upload' && !FX.userImg)) {
+    c.drawImage(src, 0, 0, W, H);
+    return;
+  }
+  // 1) Tách người: mặt nạ độ tin cậy (1 = người, 0 = nền)
+  const iw = FX.inCanvas.width, ih = FX.inCanvas.height;
+  FX.inCtx.drawImage(src, 0, 0, iw, ih);
+  const res = FX.segmenter.segmentForVideo(FX.inCanvas, performance.now());
+  try {
+    const masks = res.confidenceMasks || [];
+    if (!masks.length) { c.drawImage(src, 0, 0, W, H); return; }
+    const arr = masks[0].getAsFloat32Array();
+    const inv = masks.length > 1;                 // mô hình nhiều lớp: lớp 0 là nền
+    const d = FX.maskImg.data;
+    for (let i = 0, j = 3; i < arr.length; i++, j += 4) d[j] = (inv ? 1 - arr[i] : arr[i]) * 255;
+    FX.maskCtx.putImageData(FX.maskImg, 0, 0);
+  } finally { if (res.close) res.close(); }
+  // 2) Ghép: người (theo mặt nạ, viền mềm) + nền đã chọn phía sau
+  c.save();
+  c.globalCompositeOperation = 'copy';
+  c.filter = 'blur(' + Math.max(1, Math.round(W / 320)) + 'px)';
+  c.drawImage(FX.maskCanvas, 0, 0, W, H);
+  c.filter = 'none';
+  c.globalCompositeOperation = 'source-in';
+  c.drawImage(src, 0, 0, W, H);
+  c.globalCompositeOperation = 'destination-over';
+  if (p.blur) {
+    const r = Math.round(p.blur * W / 640);
+    c.filter = 'blur(' + r + 'px)';
+    c.drawImage(src, -r * 2, -r * 2, W + r * 4, H + r * 4);
+    c.filter = 'none';
+  } else {
+    c.drawImage(FX.bgCanvas(p), 0, 0, W, H);
+  }
+  c.restore();
+};
+
+// Nền màu / ảnh, vẽ sẵn 1 lần
+FX.bgCanvas = function (p) {
+  const key = p.id === 'upload' ? 'upload' : p.id;
+  if (FX.bgCache[key]) return FX.bgCache[key];
+  const cv = Object.assign(document.createElement('canvas'), { width: FX.W, height: FX.H });
+  const g = cv.getContext('2d');
+  if (p.id === 'upload' && FX.userImg) {
+    const img = FX.userImg, sc = Math.max(FX.W / img.width, FX.H / img.height);
+    g.drawImage(img, (FX.W - img.width * sc) / 2, (FX.H - img.height * sc) / 2, img.width * sc, img.height * sc);
+  } else {
+    const [a, b] = p.grad || ['#333', '#111'];
+    const lg = g.createLinearGradient(0, 0, FX.W, FX.H);
+    lg.addColorStop(0, a); lg.addColorStop(1, b);
+    g.fillStyle = lg; g.fillRect(0, 0, FX.W, FX.H);
+    const rg = g.createRadialGradient(FX.W * 0.3, FX.H * 0.2, 0, FX.W * 0.3, FX.H * 0.2, FX.W * 0.8);
+    rg.addColorStop(0, 'rgba(255,255,255,.18)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, FX.W, FX.H);
+  }
+  return (FX.bgCache[key] = cv);
+};
+
+// Tải bộ tách nền (lần đầu cần Internet, sau đó trình duyệt lưu đệm)
+FX.loadSegmenter = function () {
+  if (FX.segmenter || FX.segLoading || FX.segFailed) return FX.segLoading;
+  setBgStatus('Đang tải bộ tách phông nền…');
+  FX.segLoading = (async () => {
+    const { FilesetResolver, ImageSegmenter } = await import(MP_BASE + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(MP_BASE + '/wasm');
+    const opts = delegate => ({ baseOptions: { modelAssetPath: MP_MODEL, delegate }, runningMode: 'VIDEO',
+      outputCategoryMask: false, outputConfidenceMasks: true });
+    try { FX.segmenter = await ImageSegmenter.createFromOptions(files, opts('GPU')); }
+    catch (e) { FX.segmenter = await ImageSegmenter.createFromOptions(files, opts('CPU')); }
+    setBgStatus('');
+  })().catch(e => {
+    console.warn(e);
+    FX.segFailed = true; FX.segLoading = null;
+    setBgStatus('Không tải được bộ tách phông nền (cần Internet). Camera vẫn hoạt động, chỉ chưa có hiệu ứng.');
+  });
+  return FX.segLoading;
+};
+
+FX.setMode = function (id) {
+  if (id === 'upload') { $('bgFile').click(); return; }
+  FX.mode = id;
+  localStorage.setItem('lophoc-bg', id);
+  if (id !== 'none') FX.loadSegmenter();
+  renderBgOptions();
+};
+
+/* ---------- Bảng chọn phông nền ---------- */
+function setBgStatus(t) { const el = $('bgStatus'); if (el) { el.textContent = t; el.classList.toggle('hidden', !t); } }
+function renderBgOptions() {
+  const box = $('bgOptions');
+  box.innerHTML = '';
+  for (const p of BG_PRESETS) {
+    const b = document.createElement('button');
+    b.className = 'bg-opt' + (FX.mode === p.id ? ' sel' : '');
+    b.dataset.bg = p.id;
+    b.title = p.label;
+    const th = document.createElement('span'); th.className = 'bg-th';
+    if (p.grad) th.style.background = `linear-gradient(135deg,${p.grad[0]},${p.grad[1]})`;
+    else if (p.id === 'upload' && FX.userImg) th.style.background = `center/cover url(${FX.userImgUrl})`;
+    else th.innerHTML = icon(p.id === 'none' ? 'ban' : p.id === 'upload' ? 'image' : 'blur');
+    if (p.id === 'blur') th.classList.add('strong');
+    const lb = document.createElement('span'); lb.className = 'bg-lb';
+    lb.textContent = p.label + (p.id === 'blur' ? ' (mặc định)' : '');
+    b.append(th, lb);
+    b.onclick = () => FX.setMode(p.id);
+    box.appendChild(b);
+  }
+}
+function toggleBgPanel(show) {
+  const panel = $('bgPanel');
+  const open = show !== undefined ? show : panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !open);
+  if (open) {
+    $('bgPreview').srcObject = FX.out ? new MediaStream([FX.out]) : null;
+    renderBgOptions();
+    if (FX.segFailed) setBgStatus('Không tải được bộ tách phông nền (cần Internet). Camera vẫn hoạt động, chỉ chưa có hiệu ứng.');
+  }
+}
+$('bgClose').onclick = () => toggleBgPanel(false);
+$('bgFile').onchange = () => {
+  const f = $('bgFile').files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => {
+    FX.userImg = img; FX.userImgUrl = url; FX.bgCache.upload = null;
+    FX.mode = 'upload'; FX.loadSegmenter(); renderBgOptions();
+  };
+  img.onerror = () => toast('Không đọc được ảnh này.');
+  img.src = url;
+  $('bgFile').value = '';
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleBgPanel(false); });
 
 /* ---------- Sảnh ---------- */
 for (const [inp, err] of [['hostNameInput', 'hostNameErr'], ['nameInput', 'nameErr']]) {
@@ -180,7 +417,8 @@ async function startHost() {
     try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); toast('Không mở được camera – chỉ dùng micro.'); }
     catch (e2) { s = new MediaStream(); toast('Không mở được camera và micro.'); }
   }
-  H.camTrack = s.getVideoTracks()[0] || null;
+  H.rawCam = s.getVideoTracks()[0] || null;
+  H.camTrack = H.rawCam ? FX.init(H.rawCam) : null;   // camera đã qua xử lý phông nền
   H.micTrack = s.getAudioTracks()[0] || null;
   H.camOn = !!H.camTrack;
   H.recBus = H.audioCtx.createGain();          // gom toàn bộ âm thanh lớp học để ghi hình
@@ -377,6 +615,8 @@ $('hCam').onclick = () => {
   if (!H.camTrack) return;
   H.camOn = !H.camOn;
   H.camTrack.enabled = H.camOn;
+  if (H.rawCam) H.rawCam.enabled = H.camOn;          // tắt hẳn camera gốc (đèn camera tắt)
+  FX.paused = !H.camOn;
   updateHostButtons(); pushVideo();
 };
 $('hShare').onclick = () => H.screenStream ? stopShare() : startShare();
@@ -388,12 +628,11 @@ $('hEnd').onclick = async () => {
   setTimeout(() => endWith('Bạn đã kết thúc buổi học.'), 400);
 };
 $('hRec').onclick = () => REC.recorder ? stopRecording() : openRecDialog();
+$('hBg').onclick = () => toggleBgPanel();
+// Chỉ sao chép MÃ PHÒNG (không phải link)
 $('copyBtn').onclick = async () => {
-  const text = location.protocol.startsWith('http')
-    ? location.origin + location.pathname + '#' + state.code
-    : state.code;
-  try { await navigator.clipboard.writeText(text); toast('Đã sao chép: ' + text); }
-  catch (e) { prompt('Sao chép mã/link này gửi cho học viên:', text); }
+  try { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng: ' + state.code); }
+  catch (e) { prompt('Sao chép mã phòng này gửi cho học viên:', state.code); }
 };
 
 async function startShare() {
@@ -981,7 +1220,8 @@ async function startStudent() {
       return;
     }
   }
-  S.camTrack = s.getVideoTracks()[0];
+  S.camTrack = s.getVideoTracks()[0];             // camera gốc (dùng để kiểm tra bắt buộc camera)
+  S.sendTrack = FX.init(S.camTrack);              // camera đã qua xử lý phông nền (gửi đi)
   S.micTrack = s.getAudioTracks()[0] || null;
   if (S.micTrack) S.micTrack.enabled = false;     // vào phòng với mic tắt
   hookCamTrack(S.camTrack);
@@ -1007,6 +1247,7 @@ function failJoin(msg) {
   try { peer && peer.destroy(); } catch (e) {}
   peer = null; state.role = null;
   [S.camTrack, S.micTrack].forEach(t => t && t.stop());
+  FX.stop();
   setLobbyBusy(false);
   lobbyMsg(msg);
 }
@@ -1019,7 +1260,7 @@ function connectToHost() {
     if (S.joined) return;
     S.joined = true;
     enterStudentView();
-    const stream = new MediaStream([S.camTrack, ...(S.micTrack ? [S.micTrack] : [])]);
+    const stream = new MediaStream([S.sendTrack, ...(S.micTrack ? [S.micTrack] : [])]);
     const call = peer.call(hostId, stream, { metadata: { name: state.name } });
     S.call = call;
     S.videoSender = videoSenderOf(call.peerConnection);
@@ -1039,7 +1280,7 @@ function connectToHost() {
 
 function enterStudentView() {
   $('stuCode').textContent = state.code;
-  $('selfView').srcObject = new MediaStream([S.camTrack]);
+  $('selfView').srcObject = new MediaStream([S.sendTrack]);
   show('studentView');
   updateStudentMic();
   applyCamGate();
@@ -1124,6 +1365,7 @@ function updateStudentMic() {
   $('sMic').disabled = !S.micTrack;
 }
 $('sMic').onclick = () => setMic(!(S.micTrack && S.micTrack.enabled));
+$('sBg').onclick = () => toggleBgPanel();
 $('sFull').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else $('stuStage').requestFullscreen().catch(() => {});
@@ -1159,10 +1401,8 @@ $('camRetry').onclick = async () => {
     const t = s.getVideoTracks()[0];
     const old = S.camTrack;
     S.camTrack = t; hookCamTrack(t);
-    if (!S.videoSender && S.call) S.videoSender = videoSenderOf(S.call.peerConnection);
-    if (S.videoSender) await S.videoSender.replaceTrack(t);
+    FX.setRaw(t);                                 // luồng gửi đi giữ nguyên, chỉ đổi nguồn camera
     if (old && old !== t) old.stop();
-    $('selfView').srcObject = new MediaStream([t]);
     applyCamGate();
     toast('Đã bật lại camera.');
   } catch (e) {
@@ -1181,6 +1421,7 @@ function studentEnded(msg) {
   S.ended = true;
   clearInterval(S.gateTimer);
   [S.camTrack, S.micTrack].forEach(t => t && t.stop());
+  FX.stop();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   endWith(msg);
 }

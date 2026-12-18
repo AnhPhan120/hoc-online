@@ -13,12 +13,14 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
 - **Ghi hình buổi học (chủ phòng):** bấm Ghi hình → chọn nơi lưu video → Bắt đầu ghi. Video có màn hình
   đang chia sẻ (hoặc camera cả lớp) kèm toàn bộ âm thanh. Học viên thấy nhãn “Đang ghi hình”.
 - Học viên bắt buộc nhập họ tên; mở bằng link mời thì vào thẳng màn hình “Tham gia lớp học”.
+- **Phông nền camera (chủ phòng và học viên):** mặc định làm mờ phông nền. Có thể chọn mờ nhẹ, không hiệu ứng,
+  nền màu có sẵn hoặc ảnh của bạn. Phần tách người khỏi nền (MediaPipe) chạy ngay trên máy, không gửi hình đi đâu.
 - Bố cục: chưa share thì camera chia lưới; khi share thì màn hình share ở khung lớn bên trái,
   camera xếp cột dọc bên phải.
 
 ## Cách dùng
 1. Mở trang bằng Chrome hoặc Edge trên máy tính.
-2. Chủ phòng nhập tên → **Tạo phòng** → gửi mã phòng (hoặc link) cho học viên.
+2. Chủ phòng nhập tên → **Tạo phòng** → bấm biểu tượng sao chép cạnh mã phòng → gửi mã cho học viên.
 3. Học viên nhập tên và mã phòng → **Vào phòng** → cho phép camera.
 4. Khi chia sẻ, chọn **Thẻ (Tab)** hoặc **Toàn màn hình** và bật **"Chia sẻ âm thanh"**.
 
