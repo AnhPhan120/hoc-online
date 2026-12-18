@@ -27,11 +27,23 @@ function randCode() {
 }
 function lobbyMsg(t) { $('lobbyMsg').textContent = t || ''; }
 function setLobbyBusy(b) { $('createBtn').disabled = $('joinBtn').disabled = b; }
+// Tên: bỏ ký tự điều khiển, gộp khoảng trắng, tối đa 30 ký tự; hợp lệ khi có ≥ 2 ký tự và có chữ cái
+function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
+function validName(n) { return n.length >= 2 && /\p{L}/u.test(n); }
+function nameError(msg) {
+  const f = $('nameInput');
+  f.classList.add('invalid');
+  $('nameErr').textContent = msg;
+  $('nameErr').classList.remove('hidden');
+  f.focus();
+}
 function getName() {
-  const n = $('nameInput').value.trim();
-  if (!n) { lobbyMsg('Vui lòng nhập tên của bạn.'); $('nameInput').focus(); return null; }
+  const n = cleanName($('nameInput').value);
+  if (!n) { nameError('Bạn phải nhập họ và tên trước khi vào phòng.'); return null; }
+  if (!validName(n)) { nameError('Tên chưa hợp lệ: cần ít nhất 2 ký tự và có chữ cái (VD: Nguyễn Văn A).'); return null; }
+  $('nameInput').value = n;
   localStorage.setItem('lophoc-name', n);
-  return n.slice(0, 30);
+  return n;
 }
 function videoSenderOf(pc) {
   return pc ? pc.getSenders().find(s => s.track && s.track.kind === 'video') : null;
@@ -65,6 +77,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
 };
 function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
@@ -100,8 +113,21 @@ function startTimer(elId, since) {
 
 /* ---------- Sảnh ---------- */
 $('nameInput').value = localStorage.getItem('lophoc-name') || '';
+$('nameInput').addEventListener('input', () => { $('nameInput').classList.remove('invalid'); $('nameErr').classList.add('hidden'); });
+$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') (document.getElementById('lobby').classList.contains('invite') ? startStudent : () => {})(); });
 const hashCode = location.hash.replace('#', '').trim().toUpperCase();
 if (hashCode) $('codeInput').value = hashCode;
+// Mở bằng link mời → màn hình "Tham gia lớp học", hỏi tên ngay
+function setInviteMode(on) {
+  $('lobby').classList.toggle('invite', on);
+  $('lobbyTitle').textContent = on ? 'Tham gia lớp học' : 'Bắt đầu';
+  $('lobbySub').textContent = on
+    ? 'Bạn được mời vào phòng ' + $('codeInput').value + '. Nhập họ và tên để chủ phòng biết bạn là ai.'
+    : 'Nhập tên rồi tạo lớp mới hoặc vào lớp bằng mã.';
+  $('joinBtn').classList.toggle('primary', on);
+}
+if (/^[A-Z0-9]{6}$/.test(hashCode)) { setInviteMode(true); setTimeout(() => $('nameInput').focus(), 50); }
+$('notInvite').onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname); setInviteMode(false); };
 $('createBtn').onclick = startHost;
 $('joinBtn').onclick = startStudent;
 $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') startStudent(); });
@@ -149,7 +175,8 @@ async function startHost() {
   H.camTrack = s.getVideoTracks()[0] || null;
   H.micTrack = s.getAudioTracks()[0] || null;
   H.camOn = !!H.camTrack;
-  if (H.micTrack) H.micSource = H.audioCtx.createMediaStreamSource(new MediaStream([H.micTrack]));
+  H.recBus = H.audioCtx.createGain();          // gom toàn bộ âm thanh lớp học để ghi hình
+  if (H.micTrack) { H.micSource = H.audioCtx.createMediaStreamSource(new MediaStream([H.micTrack])); H.micSource.connect(H.recBus); }
   state.role = 'host'; state.name = name;
   H.placeholderTrack = makePlaceholderTrack();
 
@@ -194,10 +221,14 @@ function enterHostView() {
   updateHostButtons();
   updateChatLockBtn();
   updateChatToggle();
+  updateRecButton();
   updateCount();
   new ResizeObserver(layoutTiles).observe($('tiles'));
   setInterval(updateSpeaking, 250);
-  window.addEventListener('beforeunload', () => broadcast({ type: 'end' }));
+  window.addEventListener('beforeunload', e => {
+    if (REC.recorder) { e.preventDefault(); e.returnValue = ''; return; }   // đang ghi → hỏi lại trước khi đóng
+    broadcast({ type: 'end' });
+  });
   document.addEventListener('click', () => H.audioCtx.state === 'suspended' && H.audioCtx.resume());
 }
 
@@ -342,11 +373,13 @@ $('hCam').onclick = () => {
 };
 $('hShare').onclick = () => H.screenStream ? stopShare() : startShare();
 $('hMuteAll').onclick = () => { broadcast({ type: 'mute' }); toast('Đã tắt mic tất cả học viên.'); };
-$('hEnd').onclick = () => {
-  if (!confirm('Kết thúc buổi học cho tất cả mọi người?')) return;
+$('hEnd').onclick = async () => {
+  if (!confirm('Kết thúc buổi học cho tất cả mọi người?' + (REC.recorder ? '\nVideo đang ghi sẽ được lưu lại.' : ''))) return;
   broadcast({ type: 'end' });
+  await stopRecording();                       // lưu xong video rồi mới thoát
   setTimeout(() => endWith('Bạn đã kết thúc buổi học.'), 400);
 };
+$('hRec').onclick = () => REC.recorder ? stopRecording() : openRecDialog();
 $('copyBtn').onclick = async () => {
   const text = location.protocol.startsWith('http')
     ? location.origin + location.pathname + '#' + state.code
@@ -374,6 +407,7 @@ async function startShare() {
   if (at) {
     H.screenSource = H.audioCtx.createMediaStreamSource(new MediaStream([at]));
     for (const p of H.participants.values()) if (p.dest) H.screenSource.connect(p.dest);
+    H.screenSource.connect(H.recBus);
     toast('Đang chia sẻ màn hình kèm âm thanh.');
   } else {
     toast('⚠ Không có âm thanh! Hãy dừng và chia sẻ lại, nhớ bật “Chia sẻ âm thanh”.', 7000);
@@ -390,6 +424,12 @@ function stopShare() {
 }
 
 /* ---------- Quản lý học viên ---------- */
+// Trùng tên với người đã trong phòng → thêm số (2), (3)… để chủ phòng phân biệt
+function uniqueName(name, id) {
+  const taken = new Set([state.name, ...[...H.participants.values()].filter(q => q.id !== id && q.named).map(q => q.name)]);
+  if (!taken.has(name)) return name;
+  for (let i = 2; ; i++) { const n = name.slice(0, 25) + ' (' + i + ')'; if (!taken.has(n)) return n; }
+}
 function getP(id) {
   let p = H.participants.get(id);
   if (!p) {
@@ -402,10 +442,16 @@ function getP(id) {
 
 function hostOnConn(conn) {
   const p = getP(conn.peer);
-  p.name = String((conn.metadata && conn.metadata.name) || 'Học viên').slice(0, 30);
+  const askedName = cleanName(conn.metadata && conn.metadata.name);
   p.conn = conn;
+  if (!validName(askedName)) {           // không có tên hợp lệ → không cho vào phòng
+    conn.on('open', () => { sendTo(p, { type: 'nameRequired' }); setTimeout(() => removeP(p.id), 300); });
+    return;
+  }
+  p.name = uniqueName(askedName, p.id);
+  p.named = true;
   conn.on('open', () => {
-    sendTo(p, { type: 'welcome', hostName: state.name, sharing: !!H.screenStream, startedAt: H.startedAt,
+    sendTo(p, { type: 'welcome', hostName: state.name, sharing: !!H.screenStream, startedAt: H.startedAt, recording: !!REC.recorder,
                 chatLocked: H.chatLocked, history: H.chat.slice(-50) });
     if (!p.joinedToast) { toast(p.name + ' đã vào phòng'); p.joinedToast = true; hostSystem(p.name + ' đã vào phòng'); }
     renderTile(p); broadcastRoster();
@@ -422,7 +468,10 @@ function hostOnConn(conn) {
 
 function hostOnCall(call) {
   const p = getP(call.peer);
-  if (call.metadata && call.metadata.name) p.name = String(call.metadata.name).slice(0, 30);
+  if (!p.named) {                       // cuộc gọi tới trước kênh dữ liệu: lấy tên từ cuộc gọi
+    const n = cleanName(call.metadata && call.metadata.name);
+    if (validName(n)) { p.name = uniqueName(n, p.id); p.named = true; }
+  }
   if (p.call && p.call !== call) { const old = p.call; p.call = null; try { old.close(); } catch (e) {} }
   p.call = call;
 
@@ -483,6 +532,7 @@ function attachParticipantStream(p, s) {
     p.analyser = H.audioCtx.createAnalyser(); p.analyser.fftSize = 512;
     p.source.connect(p.analyser);
     for (const q of H.participants.values()) if (q !== p && q.dest) p.source.connect(q.dest);
+    p.source.connect(H.recBus);
   }
   const vt = s.getVideoTracks()[0];
   if (vt) {
@@ -561,6 +611,232 @@ function broadcastRoster() {
       .map(p => ({ id: p.id, name: p.name, mic: p.mic, cam: p.cam })),
   });
 }
+
+/* =========================================================
+   GHI HÌNH (chỉ chủ phòng)
+   - Hình: vẽ lên 1 canvas → đang share: màn hình share + camera chủ phòng ở góc;
+     chưa share: lưới camera của cả lớp. Nhờ vậy đổi qua lại share/camera
+     không làm đứt video.
+   - Tiếng: toàn bộ âm thanh lớp học (mic mọi người + âm thanh màn hình share).
+   - Lưu: Chrome/Edge cho chọn nơi lưu và ghi thẳng xuống ổ đĩa trong lúc học
+     (không tốn RAM dù học lâu); trình duyệt khác thì tải file về khi dừng.
+   ========================================================= */
+const REC = { recorder: null, canvas: null, ctx: null, dest: null, worker: null, chunks: [], writable: null,
+  writeQueue: null, handle: null, fileName: '', startedAt: 0, timer: null, stopping: null, lastBlob: null };
+const REC_W = 1600, REC_H = 900, REC_FPS = 30;
+
+function pickRecMime() {
+  const list = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4'];
+  return list.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+
+/* ---------- Hộp thoại hỏi nơi lưu trước khi ghi ---------- */
+function recExt() { return pickRecMime().includes('mp4') ? 'mp4' : 'webm'; }
+function defaultRecName() {
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  return `buoi-hoc-${state.code}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${recExt()}`;
+}
+function openRecDialog() {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    toast('Trình duyệt này không hỗ trợ ghi hình. Hãy dùng Chrome hoặc Edge.'); return;
+  }
+  REC.handle = null;
+  REC.fileName = defaultRecName();
+  const canPick = !!window.showSaveFilePicker;
+  $('recPick').classList.toggle('hidden', !canPick);
+  $('recPath').textContent = canPick ? 'Chưa chọn nơi lưu' : REC.fileName;
+  $('recPath').classList.toggle('empty', canPick);
+  $('recNote').textContent = canPick
+    ? 'Bấm “Chọn nơi lưu…” để chọn thư mục và đặt tên file. Video được ghi thẳng vào file đó trong suốt buổi học, không tốn bộ nhớ dù học lâu.'
+    : 'Trình duyệt này không cho chọn thư mục trước. Khi bấm dừng ghi, video sẽ được tải về thư mục Tải xuống (hoặc trình duyệt hỏi nơi lưu nếu bạn đã bật “Hỏi nơi lưu tệp”). Nên dùng Chrome hoặc Edge để chọn nơi lưu.';
+  $('recStart').disabled = canPick;             // Chrome/Edge: phải chọn nơi lưu trước
+  $('recDialog').classList.remove('hidden');
+}
+function closeRecDialog() { $('recDialog').classList.add('hidden'); }
+$('recPick').onclick = async () => {
+  try {
+    const ext = recExt();
+    const handle = await window.showSaveFilePicker({ suggestedName: REC.fileName,
+      types: [{ description: 'Video buổi học', accept: { [ext === 'mp4' ? 'video/mp4' : 'video/webm']: ['.' + ext] } }] });
+    REC.handle = handle;
+    REC.fileName = handle.name;
+    $('recPath').textContent = '📁 ' + handle.name;
+    $('recPath').classList.remove('empty');
+    $('recStart').disabled = false;
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('Không chọn được nơi lưu: ' + e.message);
+  }
+};
+$('recCancel').onclick = closeRecDialog;
+$('recDialog').addEventListener('click', e => { if (e.target === $('recDialog')) closeRecDialog(); });
+$('recStart').onclick = () => { closeRecDialog(); startRecording(); };
+
+async function startRecording() {
+  const mime = pickRecMime();
+  REC.writable = null;
+  if (REC.handle) {
+    try { REC.writable = await REC.handle.createWritable(); }
+    catch (e) { toast('Không mở được file đã chọn (' + e.message + '). Video sẽ được tải về khi dừng.', 6000); }
+  }
+
+  REC.canvas = document.createElement('canvas');
+  REC.canvas.width = REC_W; REC.canvas.height = REC_H;
+  REC.ctx = REC.canvas.getContext('2d');
+  drawRecFrame();
+  REC.dest = H.audioCtx.createMediaStreamDestination();
+  H.recBus.connect(REC.dest);
+  const stream = new MediaStream([REC.canvas.captureStream(REC_FPS).getVideoTracks()[0], REC.dest.stream.getAudioTracks()[0]]);
+  try {
+    REC.recorder = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 3500000, audioBitsPerSecond: 128000 });
+  } catch (e) {
+    toast('Không bắt đầu ghi được: ' + e.message); cleanupRec(); return;
+  }
+  REC.chunks = []; REC.writeQueue = Promise.resolve();
+  REC.recorder.ondataavailable = e => {
+    if (!e.data || !e.data.size) return;
+    if (REC.writable) {
+      const w = REC.writable, chunk = e.data;
+      REC.writeQueue = REC.writeQueue.then(() => w.write(chunk)).catch(err => {
+        toast('Lỗi ghi file: ' + err.message); });
+    } else REC.chunks.push(e.data);
+  };
+  REC.stopping = new Promise(res => { REC.recorder.onstop = () => finishRecording().finally(res); });
+  REC.recorder.start(1000);                     // cứ 1 giây đẩy 1 đoạn ra file
+
+  // Vẽ khung hình bằng Worker: không bị trình duyệt làm chậm khi bạn chuyển sang tab khác để share
+  REC.worker = new Worker(URL.createObjectURL(new Blob(
+    ['let t;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}'], { type: 'text/javascript' })));
+  REC.worker.onmessage = drawRecFrame;
+  REC.worker.postMessage(Math.round(1000 / REC_FPS));
+
+  REC.startedAt = Date.now();
+  $('hostRec').classList.remove('hidden');
+  REC.timer = startTimer('hostRecTime', REC.startedAt);
+  updateRecButton();
+  broadcast({ type: 'recording', on: true });
+  hostSystem('Chủ phòng đã bắt đầu ghi hình buổi học');
+  toast(REC.writable ? 'Đang ghi hình – video được lưu thẳng vào: ' + REC.fileName : 'Đang ghi hình – video sẽ được tải về khi bạn bấm dừng.');
+}
+
+function stopRecording() {
+  if (!REC.recorder) return Promise.resolve();
+  if (REC.recorder.state !== 'inactive') REC.recorder.stop();
+  return REC.stopping;
+}
+
+async function finishRecording() {
+  const writable = REC.writable, chunks = REC.chunks, type = (REC.recorder && REC.recorder.mimeType) || 'video/webm';
+  const name = REC.fileName;
+  cleanupRec();
+  try {
+    if (writable) {
+      await REC.writeQueue;
+      await writable.close();
+      toast('✅ Đã lưu video: ' + name, 6000);
+    } else {
+      const blob = new Blob(chunks, { type });
+      REC.lastBlob = blob;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+      toast('✅ Đã tải video về máy: ' + name, 6000);
+    }
+  } catch (e) { toast('Lỗi khi lưu video: ' + e.message, 6000); }
+  if (state.role === 'host') { broadcast({ type: 'recording', on: false }); hostSystem('Chủ phòng đã dừng ghi hình'); }
+}
+
+function cleanupRec() {
+  if (REC.worker) { REC.worker.postMessage(0); REC.worker.terminate(); REC.worker = null; }
+  if (REC.dest) { try { H.recBus.disconnect(REC.dest); } catch (e) {} REC.dest = null; }
+  if (REC.recorder) REC.recorder.stream.getTracks().forEach(t => t.stop());
+  REC.recorder = null; REC.writable = null; REC.chunks = [];
+  clearInterval(REC.timer);
+  $('hostRec').classList.add('hidden');
+  updateRecButton();
+}
+
+function updateRecButton() {
+  const on = !!REC.recorder;
+  setCtl($('hRec'), 'rec', on ? 'Dừng ghi' : 'Ghi hình', '');
+  $('hRec').classList.toggle('rec', on);
+}
+
+// Vẽ ảnh vừa khung (contain = thấy đủ, cover = lấp đầy)
+function drawFit(c, v, x, y, w, h, mode, mirror) {
+  const vw = v && v.videoWidth, vh = v && v.videoHeight;
+  if (!vw || !vh) return false;
+  const sc = mode === 'contain' ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
+  const dw = vw * sc, dh = vh * sc;
+  c.save();
+  c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, mode === 'cover' ? 14 : 0) : c.rect(x, y, w, h); c.clip();
+  if (mirror) { c.translate(x + w / 2, 0); c.scale(-1, 1); c.translate(-(x + w / 2), 0); }
+  c.drawImage(v, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  c.restore();
+  return true;
+}
+function drawNameTag(c, text, x, y) {
+  c.font = '600 20px "Be Vietnam Pro", system-ui, sans-serif';
+  const w = c.measureText(text).width + 24;
+  c.fillStyle = 'rgba(10,14,22,.72)';
+  c.beginPath(); c.roundRect ? c.roundRect(x, y - 32, w, 32, 16) : c.rect(x, y - 32, w, 32); c.fill();
+  c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.fillText(text, x + 12, y - 16);
+}
+function drawAvatarTile(c, name, x, y, w, h) {
+  c.fillStyle = '#121826';
+  c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, 14) : c.rect(x, y, w, h); c.fill();
+  const r = Math.min(w, h) * 0.18;
+  let hue = 0; for (const ch of String(name)) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  c.fillStyle = `hsl(${hue} 60% 50%)`;
+  c.beginPath(); c.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `700 ${Math.round(r * 0.8)}px "Be Vietnam Pro", system-ui, sans-serif`;
+  c.fillText(initials(name), x + w / 2, y + h / 2);
+}
+
+function drawRecFrame() {
+  const c = REC.ctx; if (!c) return;
+  c.fillStyle = '#0a0e16'; c.fillRect(0, 0, REC_W, REC_H);
+  const selfVideo = $('selfTile') && $('selfTile').querySelector('video');
+  const selfOn = H.camOn && !!H.camTrack;
+  if (H.screenStream) {
+    // Màn hình share chiếm toàn khung + camera chủ phòng ở góc phải dưới
+    drawFit(c, $('hostPreview'), 0, 0, REC_W, REC_H, 'contain');
+    if (selfOn) {
+      const pw = Math.round(REC_W * 0.17), ph = Math.round(pw * 9 / 16), px = REC_W - pw - 24, py = REC_H - ph - 24;
+      c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+      drawFit(c, selfVideo, px, py, pw, ph, 'cover', true);
+    }
+    return;
+  }
+  // Chưa share: lưới camera cả lớp
+  const items = [{ name: state.name + ' (chủ phòng)', video: selfVideo, on: selfOn }];
+  for (const p of H.participants.values()) {
+    items.push({ name: p.name, video: p.tile && p.tile.querySelector('video'), on: !!p.stream && p.cam && p.remoteCamOk });
+  }
+  const n = items.length, gap = 12, pad = 16, W = REC_W - pad * 2, Hh = REC_H - pad * 2;
+  let best = { w: 0, cols: 1, rows: 1 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const w = Math.min((W - gap * (cols - 1)) / cols, ((Hh - gap * (rows - 1)) / rows) * 16 / 9);
+    if (w > best.w) best = { w, cols, rows };
+  }
+  const tw = Math.floor(best.w), th = Math.floor(tw * 9 / 16);
+  const totalH = best.rows * th + (best.rows - 1) * gap;
+  items.forEach((it, i) => {
+    const row = Math.floor(i / best.cols);
+    const inRow = Math.min(best.cols, n - row * best.cols);
+    const rowW = inRow * tw + (inRow - 1) * gap;
+    const x = (REC_W - rowW) / 2 + (i % best.cols) * (tw + gap);
+    const y = (REC_H - totalH) / 2 + row * (th + gap);
+    if (!(it.on && drawFit(c, it.video, x, y, tw, th, 'cover', true))) drawAvatarTile(c, it.name, x, y, tw, th);
+    drawNameTag(c, it.name, x + 12, y + th - 12);
+  });
+}
+
+/* ---------- Học viên: báo đang ghi hình ---------- */
+function setStudentRec(on) { $('stuRec').classList.toggle('hidden', !on); }
 
 /* =========================================================
    CHAT
@@ -783,6 +1059,7 @@ function studentOnData(d) {
     case 'welcome':
       $('stuHostName').textContent = d.hostName || 'Chủ phòng';
       if (!S.timer) S.timer = startTimer('stuTimer', Number(d.startedAt) || Date.now());
+      setStudentRec(!!d.recording);
       setSharingLabel(d.sharing);
       setChatLock(!!d.chatLocked);
       if (Array.isArray(d.history)) d.history.forEach(m => studentShowChat(m, true));
@@ -790,12 +1067,14 @@ function studentOnData(d) {
     case 'chat': studentShowChat(d.msg, false); break;
     case 'chatLock': setChatLock(!!d.on); break;
     case 'chatNotice': toast(String(d.text || '')); break;
+    case 'recording': setStudentRec(!!d.on); break;
     case 'sharing': setSharingLabel(d.on); break;
     case 'roster': renderRoster(d); break;
     case 'mute':
       if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
       break;
     case 'kick': studentEnded('Bạn đã được chủ phòng mời ra khỏi phòng.'); break;
+    case 'nameRequired': studentEnded('Bạn cần nhập họ và tên hợp lệ để vào phòng.'); break;
     case 'end': studentEnded('Chủ phòng đã kết thúc buổi học.'); break;
   }
 }

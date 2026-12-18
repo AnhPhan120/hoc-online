@@ -9,7 +9,10 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
   tắt mic từng người hoặc cả lớp, mời học viên ra, khóa chat, kết thúc buổi học.
 - **Học viên:** chỉ xem bài giảng, chat và bật/tắt mic của mình.
   **Bắt buộc bật camera:** tắt camera thì màn hình bài giảng bị che và tắt tiếng.
-- Mọi người nghe được nhau khi bật mic.
+- Mọi người nghe được nhau khi bật mic. Có khung chat (chủ phòng khóa được chat).
+- **Ghi hình buổi học (chủ phòng):** bấm Ghi hình → chọn nơi lưu video → Bắt đầu ghi. Video có màn hình
+  đang chia sẻ (hoặc camera cả lớp) kèm toàn bộ âm thanh. Học viên thấy nhãn “Đang ghi hình”.
+- Học viên bắt buộc nhập họ tên; mở bằng link mời thì vào thẳng màn hình “Tham gia lớp học”.
 - Bố cục: chưa share thì camera chia lưới; khi share thì màn hình share ở khung lớn bên trái,
   camera xếp cột dọc bên phải.
 
