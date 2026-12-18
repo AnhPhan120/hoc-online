@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lớp học trực tuyến P2P</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- PeerJS: chỉ dùng máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau.
+     Hình ảnh / âm thanh truyền TRỰC TIẾP giữa các máy (WebRTC P2P). -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#0a0e16; --bg2:#0d121c;
+    --surface:#121826; --surface2:#182033; --surface3:#1f2a40;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+    --text:#e8ecf4; --muted:#8a94a8; --dim:#5f6a80;
+    --accent:#5b7cfa; --accent2:#7c5cfa; --accent-soft:rgba(91,124,250,.16);
+    --danger:#ef4444; --danger-soft:rgba(239,68,68,.16);
+    --ok:#22c55e; --warn:#f59e0b;
+    --radius:16px; --shadow:0 10px 40px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14.5px;
+    -webkit-font-smoothing:antialiased}
+  button{font:inherit;cursor:pointer;color:var(--text);border:0;background:none}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input{font:inherit;color:var(--text)}
+  svg.i{width:20px;height:20px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round;display:block}
+  .hidden{display:none!important}
+  .screen{height:100%;display:flex;flex-direction:column}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ---------- nút chung ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:12px;
+    background:var(--surface3);border:1px solid var(--line2);font-weight:600;transition:transform .08s,background .15s,box-shadow .15s}
+  .btn:hover:not(:disabled){background:#273451}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;
+    box-shadow:0 6px 20px rgba(91,124,250,.35)}
+  .btn.primary:hover:not(:disabled){filter:brightness(1.08);background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .btn.block{width:100%}
+  .btn.sm{padding:6px 10px;font-size:12.5px;border-radius:9px;font-weight:500}
+  .btn.off{background:var(--danger-soft);border-color:rgba(239,68,68,.35);color:#fca5a5}
+
+  .field{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--bg2);
+    transition:border-color .15s,box-shadow .15s}
+  .field:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .field::placeholder{color:var(--dim)}
+
+  /* ---------- SẢNH ---------- */
+  #lobby{flex-direction:row;background:
+    radial-gradient(900px 500px at 10% 0%,rgba(91,124,250,.18),transparent 60%),
+    radial-gradient(700px 500px at 100% 100%,rgba(124,92,250,.14),transparent 60%),var(--bg)}
+  .hero{flex:1;display:flex;flex-direction:column;justify-content:center;padding:56px 64px;max-width:640px}
+  .logo{display:flex;align-items:center;gap:12px;font-weight:700;font-size:17px;margin-bottom:40px}
+  .logo-mark{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 24px rgba(91,124,250,.4)}
+  .logo-mark svg{width:22px;height:22px}
+  .hero h1{font-size:44px;line-height:1.12;margin:0 0 16px;letter-spacing:-.02em}
+  .hero h1 span{background:linear-gradient(135deg,#8ea6ff,#b69cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lead{color:var(--muted);font-size:16px;line-height:1.6;margin:0 0 32px;max-width:480px}
+  .features{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:520px}
+  .feat{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+  .feat .fi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:#9db2ff;flex:0 0 auto}
+  .feat .fi svg{width:18px;height:18px}
+  .feat b{display:block;font-size:13.5px;margin-bottom:2px}
+  .feat span{font-size:12.5px;color:var(--muted);line-height:1.4}
+  .lobby-side{flex:1;display:flex;align-items:center;justify-content:center;padding:32px}
+  .card{width:100%;max-width:430px;background:rgba(18,24,38,.85);backdrop-filter:blur(12px);border:1px solid var(--line2);
+    border-radius:22px;padding:30px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 4px;font-size:22px}
+  .card .sub{margin:0 0 24px;color:var(--muted);font-size:13.5px}
+  .lbl-t{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+  .opt{border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:16px;padding:16px;margin-top:14px}
+  .opt-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .opt-h .oi{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--surface3)}
+  .opt-h .oi svg{width:17px;height:17px}
+  .opt-h b{font-size:14.5px}.opt-h small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+  .join-row{display:flex;gap:8px}
+  .join-row .field{text-transform:uppercase;letter-spacing:.3em;font-weight:600;text-align:center}
+  .join-row .btn{flex:0 0 auto}
+  .note{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);margin:16px 0 0}
+  .note svg{width:16px;height:16px;color:var(--warn)}
+  .msg{min-height:20px;font-size:13.5px;color:#fbbf24;margin:12px 0 0;line-height:1.45}
+
+  /* ---------- THANH TRÊN ---------- */
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .bar-l,.bar-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .bar .logo{margin:0;font-size:15px;gap:10px}
+  .bar .logo-mark{width:32px;height:32px;border-radius:10px}
+  .bar .logo-mark svg{width:18px;height:18px}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--surface);
+    border:1px solid var(--line);font-size:13px;color:var(--muted)}
+  .pill svg{width:15px;height:15px}
+  .pill b{color:var(--text);font-weight:600}
+  .pill.code b{font-family:ui-monospace,Consolas,monospace;letter-spacing:.18em;color:#a9bbff}
+  .pill.live{color:#fca5a5;background:var(--danger-soft);border-color:rgba(239,68,68,.25)}
+  .pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--danger);animation:pulse 1.6s infinite}
+  .pill button{display:inline-flex;color:var(--muted);padding:0}
+  .pill button:hover{color:var(--text)}
+  @keyframes pulse{50%{opacity:.35}}
+
+  /* ---------- KHUNG PHÒNG ---------- */
+  .room-main{flex:1;display:flex;min-height:0;gap:12px;padding:12px;background:var(--bg)}
+  .stage{flex:1;position:relative;background:#000;display:flex;align-items:center;justify-content:center;min-width:0;
+    border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
+  .stage>video.main{width:100%;height:100%;object-fit:contain;background:#000}
+  .stage-label{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:7px;
+    background:rgba(10,14,22,.72);backdrop-filter:blur(8px);padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:500;z-index:1}
+  .stage-label.live{background:rgba(239,68,68,.88)}
+  .stage-label.live::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
+  .hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);max-width:min(680px,92%);
+    background:rgba(10,14,22,.78);backdrop-filter:blur(8px);padding:10px 14px;border-radius:12px;font-size:12.5px;
+    color:#c3cbda;text-align:center;line-height:1.5;border:1px solid var(--line)}
+  .side{width:340px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .side-top{flex:0 1 auto;max-height:40%;overflow:auto;padding:14px}
+  .sec-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+  .sec-h h3{margin:0;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;
+    display:flex;align-items:center;gap:8px}
+  .sec-h h3 svg{width:16px;height:16px}
+  .count{background:var(--surface3);color:var(--text);border-radius:999px;padding:1px 8px;font-size:12px}
+
+  /* ---------- CHAT ---------- */
+  .chat{flex:1;display:flex;flex-direction:column;border-top:1px solid var(--line);min-height:0}
+  #hChatPanel .chat{border-top:0}
+  .chat .sec-h{padding:14px 14px 0;margin:0}
+  .chat-log{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .cmsg{max-width:86%;align-self:flex-start;background:var(--surface2);border:1px solid var(--line);border-radius:14px 14px 14px 4px;
+    padding:8px 12px;font-size:14px;line-height:1.45;overflow-wrap:anywhere;animation:pop .18s ease-out}
+  .cmsg .meta{font-size:11.5px;color:var(--muted);margin-bottom:2px;font-weight:500}
+  .cmsg.host{background:rgba(91,124,250,.12);border-color:rgba(91,124,250,.3)}
+  .cmsg.host .meta{color:#a9bbff}
+  .cmsg.me{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;
+    border-radius:14px 14px 4px 14px}
+  .cmsg.me .meta{color:rgba(255,255,255,.75)}
+  .cmsg.system{align-self:center;background:none;border:0;color:var(--dim);font-size:12px;padding:0}
+  @keyframes pop{from{opacity:0;transform:translateY(4px)}}
+  .chat-form{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+  .chat-form .field{padding:10px 12px;border-radius:11px}
+  .chat-form .btn{padding:0 13px;border-radius:11px}
+  .chat-form .btn svg{width:18px;height:18px}
+
+  /* ---------- THANH ĐIỀU KHIỂN ---------- */
+  .controls{display:flex;gap:6px;justify-content:center;align-items:flex-start;flex-wrap:wrap;padding:10px 12px 14px;background:var(--bg)}
+  .ctl{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:74px;padding:4px 6px;color:var(--muted);font-size:12px;font-weight:500}
+  .ctl .ic{position:relative;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:var(--surface2);
+    border:1px solid var(--line2);color:var(--text);transition:background .15s,transform .08s}
+  .ctl:hover:not(:disabled) .ic{background:var(--surface3)}
+  .ctl:active:not(:disabled) .ic{transform:scale(.95)}
+  .ctl.off .ic{background:var(--danger);border-color:transparent}
+  .ctl.on .ic{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent}
+  .ctl.end .ic{width:auto;padding:0 20px;border-radius:999px;background:var(--danger);border-color:transparent}
+  .ctl.end .ic span{margin-left:6px;font-weight:600;font-size:13.5px}
+  .ctl.end .ic{display:flex;align-items:center}
+  .sep{width:1px;height:40px;background:var(--line2);margin:5px 8px}
+  .badge{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;
+    background:var(--danger);font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid var(--bg);color:#fff}
+
+  /* ---------- KHU VỰC CAMERA / SHARE (chủ phòng) ---------- */
+  .host-area{flex:1;position:relative;min-width:0;min-height:0;display:flex;gap:10px}
+  .share-box{position:relative;flex:1;min-width:0;background:#000;border-radius:var(--radius);overflow:hidden;
+    display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+  .share-box video{width:100%;height:100%;object-fit:contain}
+  .tiles{display:flex;gap:10px}
+  .tile{position:relative;background:var(--surface);border-radius:14px;overflow:hidden;flex:0 0 auto;
+    box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .15s}
+  .tile video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .tile .avatar{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:var(--surface)}
+  .tile .avatar i{width:34%;max-width:96px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;
+    font-style:normal;font-weight:700;font-size:clamp(14px,2.4vw,32px);color:#fff}
+  .tile.nocam .avatar{display:flex}
+  .tile.bad{box-shadow:inset 0 0 0 2px var(--danger)}
+  .tile.speaking{box-shadow:inset 0 0 0 3px var(--ok),0 0 18px rgba(34,197,94,.25)}
+  .tile-info{position:absolute;left:8px;bottom:8px;display:flex;gap:6px;align-items:center;
+    background:rgba(10,14,22,.7);backdrop-filter:blur(6px);padding:4px 10px 4px 6px;border-radius:999px;font-size:12.5px;max-width:80%;z-index:1}
+  .tile-info .tname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+  .tmic{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.1)}
+  .tmic svg{width:12px;height:12px}
+  .tmic.muted{background:var(--danger)}
+  .tile-warn{position:absolute;inset:0;display:none;flex-direction:column;gap:6px;align-items:center;justify-content:center;
+    background:rgba(40,8,12,.82);color:#fecaca;font-weight:600;font-size:13px;text-align:center;padding:8px}
+  .tile.bad .tile-warn{display:flex}
+  .tile-actions{position:absolute;top:8px;right:8px;display:flex;gap:4px;opacity:0;transition:opacity .15s;z-index:2}
+  .tile:hover .tile-actions{opacity:1}
+  .tile-actions button{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;font-size:12px;border-radius:8px;
+    background:rgba(10,14,22,.8);backdrop-filter:blur(6px);border:1px solid var(--line2)}
+  .tile-actions button:hover{background:var(--danger)}
+  .tile-actions svg{width:13px;height:13px}
+  .host-badge{position:absolute;top:8px;left:8px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));z-index:1}
+  /* Chưa share: lưới (kích thước ô do app.js tính để vừa khung) */
+  .grid-mode .share-box{display:none}
+  .grid-mode .tiles{flex:1;flex-wrap:wrap;align-content:center;justify-content:center;overflow-y:auto;min-height:0}
+  .grid-mode .tile{width:var(--tw,320px);height:var(--th,180px)}
+  .grid-mode .tile-info{font-size:13.5px}
+  /* Đang share: cột dọc bên phải */
+  .share-mode #hostHint{display:none}
+  .share-mode .tiles{flex:0 0 240px;flex-direction:column;overflow-y:auto}
+  .share-mode .tile{width:100%;aspect-ratio:16/9}
+
+  /* ---------- HỌC VIÊN ---------- */
+  .self{position:absolute;right:14px;bottom:14px;width:210px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;z-index:3;
+    box-shadow:0 0 0 2px var(--ok),var(--shadow);background:#111}
+  .self.bad{box-shadow:0 0 0 2px var(--danger),var(--shadow)}
+  .self video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .self span{position:absolute;left:8px;bottom:6px;font-size:11.5px;font-weight:600;background:rgba(10,14,22,.7);padding:2px 8px;border-radius:999px}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(10,14,22,.95);text-align:center;padding:20px;z-index:2}
+  .overlay h2{margin:0 0 8px;font-size:20px}
+  .overlay p{color:var(--muted);margin:0 0 18px;line-height:1.5}
+  .big-ic{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;background:var(--danger-soft);color:#fca5a5}
+  .big-ic svg{width:28px;height:28px}
+  #roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  #roster li{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;font-size:13.5px}
+  #roster li:hover{background:var(--surface2)}
+  #roster .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;flex:0 0 auto;color:#fff}
+  #roster .rname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #roster .tag{font-size:11px;color:#a9bbff;background:var(--accent-soft);padding:1px 7px;border-radius:999px}
+  #roster .tmic{flex:0 0 auto}
+  .spinner{width:36px;height:36px;border:3px solid var(--line2);border-top-color:var(--accent);
+    border-radius:50%;margin:0 auto 14px;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- KẾT THÚC ---------- */
+  #endScreen{align-items:center;justify-content:center;padding:20px;background:
+    radial-gradient(700px 400px at 50% 0%,rgba(91,124,250,.16),transparent 60%),var(--bg)}
+  #endScreen .card{text-align:center}
+  #endScreen .big-ic{background:var(--accent-soft);color:#a9bbff}
+
+  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;display:flex;
+    flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+  #toast div{background:rgba(24,32,51,.95);backdrop-filter:blur(10px);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;
+    font-size:13.5px;box-shadow:var(--shadow);max-width:90vw;animation:pop .2s ease-out}
+
+  @media (max-width:980px){
+    #lobby{flex-direction:column;overflow:auto}
+    .hero{padding:32px 24px 0;max-width:none}
+    .hero h1{font-size:32px}.logo{margin-bottom:24px}
+    .features{grid-template-columns:1fr 1fr}
+    .lobby-side{padding:24px}
+  }
+  @media (max-width:800px){
+    .room-main{flex-direction:column;padding:8px;gap:8px}
+    .side{width:auto;height:44vh;flex:0 0 auto}
+    #hostView .side{height:36vh}
+    .self{width:120px}
+    .share-mode{flex-direction:column}
+    .share-mode .tiles{flex:0 0 96px;flex-direction:row;overflow-x:auto;overflow-y:hidden}
+    .share-mode .tile{width:auto;height:100%}
+    .ctl{min-width:58px;font-size:11px}.ctl .ic{width:44px;height:44px}
+    .sep{display:none}
+    .features{display:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= SẢNH ================= -->
+<section id="lobby" class="screen">
+  <div class="hero">
+    <div class="logo"><div class="logo-mark"><i data-icon="cap"></i></div>Lớp Học P2P</div>
+    <h1>Học trực tuyến,<br><span>không cần máy chủ.</span></h1>
+    <p class="lead">Chủ phòng chia sẻ màn hình kèm âm thanh, học viên theo dõi bài giảng và trò chuyện.
+      Hình ảnh và âm thanh truyền thẳng giữa các máy.</p>
+    <div class="features">
+      <div class="feat"><div class="fi"><i data-icon="screen"></i></div><div><b>Chia sẻ màn hình</b><span>Kèm âm thanh web và video đang phát</span></div></div>
+      <div class="feat"><div class="fi"><i data-icon="cam"></i></div><div><b>Bắt buộc camera</b><span>Học viên phải bật camera mới xem được</span></div></div>
+      <div class="feat"><div class="fi"><i data-icon="chat"></i></div><div><b>Trò chuyện</b><span>Chat cả lớp, chủ phòng có thể khóa chat</span></div></div>
+      <div class="feat"><div class="fi"><i data-icon="shield"></i></div><div><b>Quyền chủ phòng</b><span>Tắt mic, mời ra, kết thúc buổi học</span></div></div>
+    </div>
+  </div>
+  <div class="lobby-side">
+    <div class="card">
+      <h2>Bắt đầu</h2>
+      <p class="sub">Nhập tên rồi tạo lớp mới hoặc vào lớp bằng mã.</p>
+      <label class="lbl-t" for="nameInput">Tên của bạn</label>
+      <input id="nameInput" class="field" maxlength="30" placeholder="VD: Nguyễn Văn A" autocomplete="name">
+
+      <div class="opt">
+        <div class="opt-h"><div class="oi"><i data-icon="plus"></i></div>
+          <div><b>Tạo lớp học mới</b><small>Bạn là chủ phòng</small></div></div>
+        <button id="createBtn" class="btn primary block"><i data-icon="cap"></i>Tạo phòng</button>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><div class="oi"><i data-icon="login"></i></div>
+          <div><b>Vào lớp học</b><small>Nhập mã 6 ký tự do chủ phòng gửi</small></div></div>
+        <div class="join-row">
+          <input id="codeInput" class="field" maxlength="6" placeholder="MÃ PHÒNG" autocomplete="off">
+          <button id="joinBtn" class="btn">Vào phòng</button>
+        </div>
+      </div>
+      <p class="note"><i data-icon="cam"></i>Học viên bắt buộc bật camera để vào phòng.</p>
+      <p id="lobbyMsg" class="msg"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CHỦ PHÒNG ================= -->
+<section id="hostView" class="screen hidden">
+  <header class="bar">
+    <div class="bar-l">
+      <div class="logo"><div class="logo-mark"><i data-icon="cap"></i></div></div>
+      <span class="pill code">Mã phòng <b id="hostCode"></b>
+        <button id="copyBtn" title="Sao chép mã / link"><i data-icon="copy"></i></button></span>
+      <span class="pill"><i data-icon="clock"></i><b id="hostTimer">00:00</b></span>
+    </div>
+    <div class="bar-r">
+      <span id="hostLive" class="pill live hidden">Đang chia sẻ</span>
+      <span class="pill"><i data-icon="users"></i><b id="hostCount">0</b> học viên</span>
+    </div>
+  </header>
+  <main class="room-main">
+    <!-- grid-mode: chưa share → camera mọi người chia lưới
+         share-mode: màn hình share khung lớn bên trái, camera xếp cột dọc bên phải -->
+    <div id="hostArea" class="host-area grid-mode">
+      <div class="share-box">
+        <video id="hostPreview" class="main" autoplay muted playsinline></video>
+        <div class="stage-label live">Học viên đang xem màn hình bạn chia sẻ</div>
+      </div>
+      <div id="tiles" class="tiles"></div>
+      <div id="hostHint" class="hint">Học viên đang thấy camera của bạn. Khi chia sẻ, chọn <b>Thẻ (Tab)</b>
+        hoặc <b>Toàn màn hình</b> và bật <b>“Chia sẻ âm thanh”</b> để học viên nghe được âm thanh web / video.</div>
+    </div>
+    <aside class="side" id="hChatPanel">
+      <div class="chat">
+        <div class="sec-h"><h3><i data-icon="chat"></i>Trò chuyện</h3>
+          <button id="hChatLock" class="btn sm" title="Khóa / mở chat của học viên"></button></div>
+        <div id="hChatLog" class="chat-log"></div>
+        <form id="hChatForm" class="chat-form" autocomplete="off">
+          <input id="hChatInput" class="field" maxlength="500" placeholder="Nhắn cho cả lớp…">
+          <button class="btn primary" type="submit" title="Gửi"><i data-icon="send"></i></button>
+        </form>
+      </div>
+    </aside>
+  </main>
+  <footer class="controls">
+    <button id="hMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="hCam" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="hShare" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <div class="sep"></div>
+    <button id="hMuteAll" class="ctl"><span class="ic"><i data-icon="muteAll"></i></span><span class="lbl">Tắt mic cả lớp</span></button>
+    <button id="hChatToggle" class="ctl on"><span class="ic"><i data-icon="chat"></i><span id="hUnread" class="badge hidden">0</span></span><span class="lbl">Ẩn chat</span></button>
+    <div class="sep"></div>
+    <button id="hEnd" class="ctl end"><span class="ic"><i data-icon="leave"></i><span>Kết thúc</span></span><span class="lbl">Kết thúc buổi học</span></button>
+  </footer>
+</section>
+
+<!-- ================= HỌC VIÊN ================= -->
+<section id="studentView" class="screen hidden">
+  <header class="bar">
+    <div class="bar-l">
+      <div class="logo"><div class="logo-mark"><i data-icon="cap"></i></div></div>
+      <span class="pill code">Mã phòng <b id="stuCode"></b></span>
+      <span class="pill"><i data-icon="clock"></i><b id="stuTimer">00:00</b></span>
+    </div>
+    <div class="bar-r">
+      <span class="pill">Chủ phòng: <b id="stuHostName">…</b></span>
+    </div>
+  </header>
+  <main class="room-main">
+    <div class="stage" id="stuStage">
+      <video id="remoteVideo" class="main" autoplay playsinline></video>
+      <div id="stuStageLabel" class="stage-label hidden"></div>
+      <div id="waitOverlay" class="overlay">
+        <div><div class="spinner"></div><p id="waitText">Đang nhận hình ảnh từ chủ phòng…</p></div>
+      </div>
+      <div id="camBlock" class="overlay hidden">
+        <div>
+          <div class="big-ic"><i data-icon="camOff"></i></div>
+          <h2>Camera của bạn đang tắt</h2>
+          <p>Bạn bắt buộc phải bật camera để tiếp tục xem và nghe bài giảng.</p>
+          <button id="camRetry" class="btn primary"><i data-icon="cam"></i>Bật lại camera</button>
+        </div>
+      </div>
+      <div class="self" id="selfBox"><video id="selfView" autoplay muted playsinline></video><span>Bạn</span></div>
+    </div>
+    <aside class="side">
+      <div class="side-top">
+        <div class="sec-h"><h3><i data-icon="users"></i>Trong phòng</h3><span id="rosterCount" class="count">0</span></div>
+        <ul id="roster"></ul>
+      </div>
+      <div class="chat">
+        <div class="sec-h"><h3><i data-icon="chat"></i>Trò chuyện</h3></div>
+        <div id="sChatLog" class="chat-log"></div>
+        <form id="sChatForm" class="chat-form" autocomplete="off">
+          <input id="sChatInput" class="field" maxlength="500" placeholder="Nhắn cho cả lớp…">
+          <button class="btn primary" type="submit" title="Gửi"><i data-icon="send"></i></button>
+        </form>
+      </div>
+    </aside>
+  </main>
+  <footer class="controls">
+    <button id="sMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="sFull" class="ctl"><span class="ic"><i data-icon="full"></i></span><span class="lbl">Toàn màn hình</span></button>
+    <div class="sep"></div>
+    <button id="sLeave" class="ctl end"><span class="ic"><i data-icon="leave"></i><span>Rời phòng</span></span><span class="lbl">&nbsp;</span></button>
+  </footer>
+</section>
+
+<!-- ================= KẾT THÚC ================= -->
+<section id="endScreen" class="screen hidden">
+  <div class="card">
+    <div class="big-ic"><i data-icon="cap"></i></div>
+    <h2 style="margin-bottom:8px">Buổi học đã kết thúc</h2>
+    <p id="endMsg" class="sub"></p>
+    <button class="btn primary block" onclick="location.reload()">Về trang chính</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

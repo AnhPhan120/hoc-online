@@ -1,0 +1,899 @@
+// app.js - Lop hoc truc tuyen P2P (chu phong / hoc vien)
+// Dung kem index.html. Thu vien PeerJS duoc nap trong index.html.
+'use strict';
+/* =========================================================
+   CẤU HÌNH & TIỆN ÍCH
+   ========================================================= */
+const PREFIX = 'lophoc-p2p-v1-';            // tiền tố ID phòng trên mạng PeerJS
+const $ = id => document.getElementById(id);
+let peer = null;
+const state = { role: null, name: '', code: '' };
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  $(id).classList.remove('hidden');
+}
+function toast(msg, ms = 3500) {
+  const d = document.createElement('div');
+  d.textContent = msg;
+  $('toast').appendChild(d);
+  setTimeout(() => d.remove(), ms);
+}
+function randCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (const x of crypto.getRandomValues(new Uint8Array(6))) s += chars[x % chars.length];
+  return s;
+}
+function lobbyMsg(t) { $('lobbyMsg').textContent = t || ''; }
+function setLobbyBusy(b) { $('createBtn').disabled = $('joinBtn').disabled = b; }
+function getName() {
+  const n = $('nameInput').value.trim();
+  if (!n) { lobbyMsg('Vui lòng nhập tên của bạn.'); $('nameInput').focus(); return null; }
+  localStorage.setItem('lophoc-name', n);
+  return n.slice(0, 30);
+}
+function videoSenderOf(pc) {
+  return pc ? pc.getSenders().find(s => s.track && s.track.kind === 'video') : null;
+}
+function endWith(msg) {
+  try { peer && peer.destroy(); } catch (e) {}
+  peer = null;
+  $('endMsg').textContent = msg;
+  show('endScreen');
+}
+
+/* ---------- Icon (SVG nét, vẽ sẵn – không cần tải thêm) ---------- */
+const ICONS = {
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>',
+  micOff: '<path d="M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5.1 2.1M19 10v1a7 7 0 0 1-.6 2.8M5 10v1a7 7 0 0 0 11.5 5.4M12 18v4M8 22h8M3 3l18 18"/>',
+  cam: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/>',
+  camOff: '<path d="M10.7 6H14a2 2 0 0 1 2 2v3.3l1 1 5-3.3v8M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2M3 3l18 18"/>',
+  screen: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6"/>',
+  stop: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><rect x="9" y="7" width="6" height="6" rx="1"/>',
+  muteAll: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5M22 8l-5 5"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',
+  cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+};
+function icon(name) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon); });
+// Nút tròn trên thanh điều khiển: icon + nhãn + trạng thái (off = đỏ, on = xanh)
+function setCtl(btn, ic, label, mode) {
+  btn.querySelector('.ic').innerHTML = icon(ic);
+  btn.querySelector('.lbl').textContent = label;
+  btn.classList.toggle('off', mode === 'off');
+  btn.classList.toggle('on', mode === 'on');
+  btn.title = label;
+}
+// Ảnh đại diện chữ cái đầu, màu cố định theo tên
+function initials(name) {
+  const w = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  return ((w.length > 1 ? w[0][0] + w[w.length - 1][0] : (w[0] || '?').slice(0, 2)) || '?').toUpperCase();
+}
+function avatarColor(name) {
+  let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `linear-gradient(135deg,hsl(${h} 65% 55%),hsl(${(h + 40) % 360} 65% 45%))`;
+}
+function micBadge(on) { return `<span class="tmic${on ? '' : ' muted'}">${icon(on ? 'mic' : 'micOff')}</span>`; }
+// Đồng hồ thời gian buổi học
+function startTimer(elId, since) {
+  const el = $(elId);
+  const tick = () => {
+    const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+    el.textContent = (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  };
+  tick(); return setInterval(tick, 1000);
+}
+
+/* ---------- Sảnh ---------- */
+$('nameInput').value = localStorage.getItem('lophoc-name') || '';
+const hashCode = location.hash.replace('#', '').trim().toUpperCase();
+if (hashCode) $('codeInput').value = hashCode;
+$('createBtn').onclick = startHost;
+$('joinBtn').onclick = startStudent;
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') startStudent(); });
+
+if (!navigator.mediaDevices || !window.RTCPeerConnection) {
+  lobbyMsg('Trình duyệt không hỗ trợ. Hãy dùng Chrome / Edge / Firefox bản mới và mở trang qua https.');
+  setLobbyBusy(true);
+} else if (typeof Peer === 'undefined') {
+  lobbyMsg('Không tải được thư viện kết nối (PeerJS). Kiểm tra Internet rồi tải lại trang.');
+  setLobbyBusy(true);
+}
+
+/* =========================================================
+   CHỦ PHÒNG
+   - Gửi cho mỗi học viên: 1 luồng hình (màn hình chia sẻ / camera)
+     + 1 luồng âm thanh được TRỘN riêng cho học viên đó:
+       mic chủ phòng + âm thanh màn hình/video + mic các học viên KHÁC
+       (không trộn tiếng của chính họ → không bị vọng).
+   - Nhận từ mỗi học viên: camera + mic.
+   ========================================================= */
+const H = {
+  participants: new Map(),
+  audioCtx: null,
+  camTrack: null, micTrack: null, micSource: null,
+  screenStream: null, screenSource: null,
+  camOn: false, placeholderTrack: null,
+};
+
+async function startHost() {
+  const name = getName(); if (!name) return;
+  setLobbyBusy(true);
+  lobbyMsg('Đang xin quyền camera và micro…');
+  H.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); toast('Không mở được camera – chỉ dùng micro.'); }
+    catch (e2) { s = new MediaStream(); toast('Không mở được camera và micro.'); }
+  }
+  H.camTrack = s.getVideoTracks()[0] || null;
+  H.micTrack = s.getAudioTracks()[0] || null;
+  H.camOn = !!H.camTrack;
+  if (H.micTrack) H.micSource = H.audioCtx.createMediaStreamSource(new MediaStream([H.micTrack]));
+  state.role = 'host'; state.name = name;
+  H.placeholderTrack = makePlaceholderTrack();
+
+  lobbyMsg('Đang tạo phòng…');
+  openHostPeer(0);
+}
+
+function openHostPeer(attempt) {
+  const code = randCode();
+  const p = new Peer(PREFIX + code);
+  p.on('open', () => { peer = p; state.code = code; enterHostView(); });
+  p.on('error', err => {
+    if (!peer) {
+      p.destroy();
+      if (err.type === 'unavailable-id' && attempt < 5) return openHostPeer(attempt + 1);
+      setLobbyBusy(false);
+      lobbyMsg('Không tạo được phòng (' + (err.type || err.message) + '). Thử lại sau.');
+    } else if (err.type !== 'peer-unavailable') {
+      toast('Lỗi kết nối: ' + err.type);
+    }
+  });
+  p.on('disconnected', () => {
+    // Mất kết nối với máy chủ mai mối: học viên đang học vẫn bình thường,
+    // chỉ người mới chưa vào được. Thử nối lại.
+    if (!p.destroyed) { toast('Mất kết nối mai mối, đang nối lại…'); setTimeout(() => !p.destroyed && p.reconnect(), 1500); }
+  });
+  p.on('connection', hostOnConn);
+  p.on('call', hostOnCall);
+}
+
+function enterHostView() {
+  $('hostCode').textContent = state.code;
+  show('hostView');
+  if (!navigator.mediaDevices.getDisplayMedia) {
+    $('hShare').disabled = true;
+    toast('Thiết bị này không hỗ trợ chia sẻ màn hình (hãy dùng máy tính).');
+  }
+  H.startedAt = Date.now();
+  startTimer('hostTimer', H.startedAt);
+  createSelfTile();
+  pushVideo();
+  updateHostButtons();
+  updateChatLockBtn();
+  updateChatToggle();
+  updateCount();
+  new ResizeObserver(layoutTiles).observe($('tiles'));
+  setInterval(updateSpeaking, 250);
+  window.addEventListener('beforeunload', () => broadcast({ type: 'end' }));
+  document.addEventListener('click', () => H.audioCtx.state === 'suspended' && H.audioCtx.resume());
+}
+
+/* ---------- Bố cục: lưới khi chưa share, cột dọc bên phải khi share ---------- */
+function createSelfTile() {
+  const el = document.createElement('div');
+  el.className = 'tile me';
+  el.id = 'selfTile';
+  el.innerHTML = `<video autoplay muted playsinline></video>
+    <div class="avatar"><i></i></div>
+    <div class="host-badge">Chủ phòng</div>
+    <div class="tile-info"><span class="tmicw"></span><span class="tname"></span></div>`;
+  el.querySelector('.tname').textContent = state.name + ' (bạn)';
+  const av = el.querySelector('.avatar i');
+  av.textContent = initials(state.name); av.style.background = avatarColor(state.name);
+  if (H.camTrack) el.querySelector('video').srcObject = new MediaStream([H.camTrack]);
+  $('tiles').prepend(el);
+  if (H.micTrack) {           // đo âm lượng mic của mình để sáng viền khi nói
+    H.micAnalyser = H.audioCtx.createAnalyser(); H.micAnalyser.fftSize = 512;
+    H.micSource.connect(H.micAnalyser);
+  }
+  renderSelfTile();
+}
+function renderSelfTile() {
+  const el = $('selfTile'); if (!el) return;
+  const camOff = !H.camOn || !H.camTrack;
+  el.classList.toggle('nocam', camOff);
+  el.querySelector('.tmicw').innerHTML = micBadge(!!(H.micTrack && H.micTrack.enabled));
+}
+// Tính kích thước ô để lưới vừa khít khung (giống các app họp trực tuyến)
+function layoutTiles() {
+  if (H.screenStream) return;
+  const box = $('tiles');
+  const n = box.children.length;
+  if (!n) return;
+  const gap = 8, W = box.clientWidth, Ht = box.clientHeight;
+  if (!W || !Ht) return;
+  let best = 0;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const w = Math.min((W - gap * (cols - 1)) / cols, ((Ht - gap * (rows - 1)) / rows) * 16 / 9);
+    if (w > best) best = w;
+  }
+  best = Math.max(140, Math.floor(best) - 2);
+  box.style.setProperty('--tw', best + 'px');
+  box.style.setProperty('--th', Math.floor(best * 9 / 16) + 'px');
+}
+function setLayoutMode() {
+  const sharing = !!H.screenStream;
+  $('hostArea').classList.toggle('share-mode', sharing);
+  $('hostArea').classList.toggle('grid-mode', !sharing);
+  $('hostPreview').srcObject = sharing ? new MediaStream([H.screenStream.getVideoTracks()[0]]) : null;
+  layoutTiles();
+}
+// Sáng viền xanh ô của người đang nói
+const levelBuf = new Uint8Array(512);
+function isSpeaking(an) {
+  if (!an) return false;
+  an.getByteTimeDomainData(levelBuf);
+  let sum = 0;
+  for (const x of levelBuf) { const v = (x - 128) / 128; sum += v * v; }
+  return Math.sqrt(sum / levelBuf.length) > 0.04;
+}
+function updateSpeaking() {
+  const me = $('selfTile');
+  if (me) me.classList.toggle('speaking', !!(H.micTrack && H.micTrack.enabled) && isSpeaking(H.micAnalyser));
+  for (const p of H.participants.values()) {
+    if (p.tile) p.tile.classList.toggle('speaking', p.mic && !p.tile.classList.contains('bad') && isSpeaking(p.analyser));
+  }
+}
+
+/* ---------- Ẩn / hiện chat ---------- */
+H.unread = 0;
+function chatPanelHidden() { return $('hChatPanel').classList.contains('hidden'); }
+function updateChatToggle() {
+  const b = $('hChatToggle');
+  b.querySelector('.lbl').textContent = chatPanelHidden() ? 'Hiện chat' : 'Ẩn chat';
+  b.classList.toggle('on', !chatPanelHidden());
+  $('hUnread').textContent = H.unread > 99 ? '99+' : H.unread;
+  $('hUnread').classList.toggle('hidden', H.unread === 0);
+}
+$('hChatToggle').onclick = () => {
+  $('hChatPanel').classList.toggle('hidden');
+  if (!chatPanelHidden()) { H.unread = 0; const log = $('hChatLog'); log.scrollTop = log.scrollHeight; }
+  updateChatToggle();
+  layoutTiles();
+};
+
+function makePlaceholderTrack() {
+  const c = document.createElement('canvas'); c.width = 960; c.height = 540;
+  const g = c.getContext('2d');
+  const draw = () => {
+    g.fillStyle = '#151b25'; g.fillRect(0, 0, c.width, c.height);
+    g.textAlign = 'center'; g.fillStyle = '#c9d2dd';
+    g.font = '600 34px system-ui, sans-serif'; g.fillText(state.name || 'Chủ phòng', 480, 250);
+    g.fillStyle = '#7f8b9b'; g.font = '24px system-ui, sans-serif'; g.fillText('đang tắt camera', 480, 295);
+  };
+  draw(); setInterval(draw, 1000);       // vẽ đều để luồng luôn có khung hình
+  return c.captureStream(2).getVideoTracks()[0];
+}
+
+function currentVideoTrack() {
+  if (H.screenStream) return H.screenStream.getVideoTracks()[0];
+  if (H.camOn && H.camTrack && H.camTrack.readyState === 'live') return H.camTrack;
+  return H.placeholderTrack;
+}
+
+// Đổi hình gửi đi (màn hình <-> camera) cho tất cả học viên, không cần kết nối lại
+function pushVideo() {
+  const t = currentVideoTrack();
+  for (const p of H.participants.values()) {
+    const s = videoSenderOf(p.call && p.call.peerConnection);
+    if (s && s.track !== t) s.replaceTrack(t).catch(() => {});
+  }
+  tuneAllSenders();
+  setLayoutMode();
+  renderSelfTile();
+  broadcast({ type: 'sharing', on: !!H.screenStream });
+}
+
+function updateHostButtons() {
+  const micOn = !!(H.micTrack && H.micTrack.enabled);
+  setCtl($('hMic'), micOn ? 'mic' : 'micOff', micOn ? 'Tắt mic' : 'Bật mic', micOn ? '' : 'off');
+  $('hMic').disabled = !H.micTrack;
+  setCtl($('hCam'), H.camOn ? 'cam' : 'camOff', H.camOn ? 'Tắt camera' : 'Bật camera', H.camOn ? '' : 'off');
+  $('hCam').disabled = !H.camTrack;
+  const sh = !!H.screenStream;
+  setCtl($('hShare'), sh ? 'stop' : 'screen', sh ? 'Dừng chia sẻ' : 'Chia sẻ màn hình', sh ? 'on' : '');
+  $('hostLive').classList.toggle('hidden', !sh);
+}
+
+$('hMic').onclick = () => {
+  if (!H.micTrack) return;
+  H.micTrack.enabled = !H.micTrack.enabled;
+  updateHostButtons(); renderSelfTile(); broadcastRoster();
+};
+$('hCam').onclick = () => {
+  if (!H.camTrack) return;
+  H.camOn = !H.camOn;
+  H.camTrack.enabled = H.camOn;
+  updateHostButtons(); pushVideo();
+};
+$('hShare').onclick = () => H.screenStream ? stopShare() : startShare();
+$('hMuteAll').onclick = () => { broadcast({ type: 'mute' }); toast('Đã tắt mic tất cả học viên.'); };
+$('hEnd').onclick = () => {
+  if (!confirm('Kết thúc buổi học cho tất cả mọi người?')) return;
+  broadcast({ type: 'end' });
+  setTimeout(() => endWith('Bạn đã kết thúc buổi học.'), 400);
+};
+$('copyBtn').onclick = async () => {
+  const text = location.protocol.startsWith('http')
+    ? location.origin + location.pathname + '#' + state.code
+    : state.code;
+  try { await navigator.clipboard.writeText(text); toast('Đã sao chép: ' + text); }
+  catch (e) { prompt('Sao chép mã/link này gửi cho học viên:', text); }
+};
+
+async function startShare() {
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30 } },
+      // Tắt xử lý giọng nói để âm thanh video/nhạc giữ nguyên chất lượng
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      systemAudio: 'include', surfaceSwitching: 'include', selfBrowserSurface: 'exclude',
+    });
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') toast('Không chia sẻ được: ' + e.message);
+    return;
+  }
+  H.screenStream = s;
+  s.getVideoTracks()[0].onended = stopShare;     // bấm "Dừng chia sẻ" trên thanh của trình duyệt
+  const at = s.getAudioTracks()[0];
+  if (at) {
+    H.screenSource = H.audioCtx.createMediaStreamSource(new MediaStream([at]));
+    for (const p of H.participants.values()) if (p.dest) H.screenSource.connect(p.dest);
+    toast('Đang chia sẻ màn hình kèm âm thanh.');
+  } else {
+    toast('⚠ Không có âm thanh! Hãy dừng và chia sẻ lại, nhớ bật “Chia sẻ âm thanh”.', 7000);
+  }
+  pushVideo(); updateHostButtons();
+}
+
+function stopShare() {
+  if (!H.screenStream) return;
+  H.screenStream.getTracks().forEach(t => t.stop());
+  H.screenStream = null;
+  if (H.screenSource) { try { H.screenSource.disconnect(); } catch (e) {} H.screenSource = null; }
+  pushVideo(); updateHostButtons();
+}
+
+/* ---------- Quản lý học viên ---------- */
+function getP(id) {
+  let p = H.participants.get(id);
+  if (!p) {
+    p = { id, name: 'Học viên', conn: null, call: null, stream: null, source: null, dest: null,
+          mic: false, cam: false, remoteCamOk: false, tile: null, joinedToast: false };
+    H.participants.set(id, p);
+  }
+  return p;
+}
+
+function hostOnConn(conn) {
+  const p = getP(conn.peer);
+  p.name = String((conn.metadata && conn.metadata.name) || 'Học viên').slice(0, 30);
+  p.conn = conn;
+  conn.on('open', () => {
+    sendTo(p, { type: 'welcome', hostName: state.name, sharing: !!H.screenStream, startedAt: H.startedAt,
+                chatLocked: H.chatLocked, history: H.chat.slice(-50) });
+    if (!p.joinedToast) { toast(p.name + ' đã vào phòng'); p.joinedToast = true; hostSystem(p.name + ' đã vào phòng'); }
+    renderTile(p); broadcastRoster();
+  });
+  conn.on('data', d => {
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'status') { p.mic = !!d.mic; p.cam = !!d.cam; renderTile(p); broadcastRoster(); }
+    else if (d.type === 'chat') hostReceiveChat(p, d.text);
+    else if (d.type === 'bye') removeP(p.id);
+  });
+  conn.on('close', () => removeP(p.id));
+  conn.on('error', () => {});
+}
+
+function hostOnCall(call) {
+  const p = getP(call.peer);
+  if (call.metadata && call.metadata.name) p.name = String(call.metadata.name).slice(0, 30);
+  if (p.call && p.call !== call) { const old = p.call; p.call = null; try { old.close(); } catch (e) {} }
+  p.call = call;
+
+  // Bộ trộn âm thanh riêng cho học viên này
+  // p.dest = điểm gom tiếng → bộ giới hạn (chống rè khi nhiều tiếng chồng nhau) → luồng gửi đi
+  if (!p.dest) {
+    p.dest = H.audioCtx.createGain();
+    const limiter = H.audioCtx.createDynamicsCompressor();
+    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12;
+    limiter.attack.value = 0.003; limiter.release.value = 0.2;
+    p.out = H.audioCtx.createMediaStreamDestination();
+    p.dest.connect(limiter); limiter.connect(p.out);
+    if (H.micSource) H.micSource.connect(p.dest);
+    if (H.screenSource) H.screenSource.connect(p.dest);
+    for (const q of H.participants.values()) if (q !== p && q.source) q.source.connect(p.dest);
+  }
+  call.answer(new MediaStream([currentVideoTrack(), p.out.stream.getAudioTracks()[0]]));
+
+  call.on('stream', s => {
+    if (p.stream === s && (p.source || !s.getAudioTracks().length)) return;
+    attachParticipantStream(p, s);
+  });
+  call.on('close', () => { if (p.call === call) removeP(p.id); });
+  call.on('error', () => {});
+  const pc = call.peerConnection;
+  if (pc) pc.addEventListener('connectionstatechange', () => {
+    if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && p.call === call) removeP(p.id);
+    if (pc.connectionState === 'connected') tuneAllSenders();
+  });
+}
+
+/* Chia băng thông tải lên của chủ phòng cho các học viên:
+   ít người → hình nét hơn, nhiều người → tự giảm để không bị giật. */
+const UPLOAD_BUDGET = 12e6;   // ~12 Mbps tổng cho hình; chỉnh theo mạng của bạn
+function tuneAllSenders() {
+  const n = Math.max(1, H.participants.size);
+  const cap = H.screenStream ? 2.5e6 : 1.2e6;
+  const videoBps = Math.round(Math.min(cap, Math.max(4e5, UPLOAD_BUDGET / n)));
+  for (const p of H.participants.values()) {
+    const pc = p.call && p.call.peerConnection;
+    if (!pc) continue;
+    for (const s of pc.getSenders()) {
+      if (!s.track) continue;
+      const prm = s.getParameters();
+      if (!prm.encodings || !prm.encodings.length) continue;   // chưa kết nối xong
+      // âm thanh 128 kbps để nhạc/video nghe rõ (mặc định chỉ ~32 kbps)
+      prm.encodings[0].maxBitrate = s.track.kind === 'audio' ? 128000 : videoBps;
+      s.setParameters(prm).catch(() => {});
+    }
+  }
+}
+
+function attachParticipantStream(p, s) {
+  p.stream = s;
+  if (p.source) { try { p.source.disconnect(); } catch (e) {} p.source = null; }
+  if (s.getAudioTracks().length) {
+    p.source = H.audioCtx.createMediaStreamSource(s);
+    p.analyser = H.audioCtx.createAnalyser(); p.analyser.fftSize = 512;
+    p.source.connect(p.analyser);
+    for (const q of H.participants.values()) if (q !== p && q.dest) p.source.connect(q.dest);
+  }
+  const vt = s.getVideoTracks()[0];
+  if (vt) {
+    p.remoteCamOk = !vt.muted;
+    vt.onmute = () => { p.remoteCamOk = false; renderTile(p); };
+    vt.onunmute = () => { p.remoteCamOk = true; renderTile(p); };
+  }
+  renderTile(p);
+}
+
+function removeP(id) {
+  const p = H.participants.get(id);
+  if (!p) return;
+  H.participants.delete(id);
+  if (p.source) { try { p.source.disconnect(); } catch (e) {} }
+  if (p.dest) {
+    for (const q of H.participants.values()) if (q.source) { try { q.source.disconnect(p.dest); } catch (e) {} }
+    if (H.micSource) { try { H.micSource.disconnect(p.dest); } catch (e) {} }
+    if (H.screenSource) { try { H.screenSource.disconnect(p.dest); } catch (e) {} }
+  }
+  try { p.call && p.call.close(); } catch (e) {}
+  try { p.conn && p.conn.close(); } catch (e) {}
+  if (p.tile) p.tile.remove();
+  if (p.joinedToast) { toast(p.name + ' đã rời phòng'); hostSystem(p.name + ' đã rời phòng'); }
+  updateCount(); broadcastRoster(); tuneAllSenders();
+}
+
+function renderTile(p) {
+  if (!H.participants.has(p.id)) return;
+  if (!p.tile) {
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = `
+      <video autoplay playsinline></video>
+      <div class="avatar"><i></i></div>
+      <div class="tile-warn">${icon('alert')}<span class="wtext"></span></div>
+      <div class="tile-info"><span class="tmicw"></span><span class="tname"></span></div>
+      <div class="tile-actions">
+        <button data-a="mute" title="Tắt mic học viên này">${icon('micOff')}Tắt mic</button>
+        <button data-a="kick" title="Mời ra khỏi phòng">${icon('leave')}Mời ra</button>
+      </div>`;
+    el.querySelector('[data-a=mute]').onclick = () => { sendTo(p, { type: 'mute' }); toast('Đã tắt mic ' + p.name); };
+    el.querySelector('[data-a=kick]').onclick = () => {
+      if (!confirm('Mời ' + p.name + ' ra khỏi phòng?')) return;
+      sendTo(p, { type: 'kick' });
+      setTimeout(() => removeP(p.id), 300);
+    };
+    $('tiles').appendChild(el);
+    p.tile = el;
+  }
+  const v = p.tile.querySelector('video');
+  if (p.stream && v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
+  p.tile.querySelector('.tname').textContent = p.name;
+  const av = p.tile.querySelector('.avatar i');
+  if (av.textContent !== initials(p.name)) { av.textContent = initials(p.name); av.style.background = avatarColor(p.name); }
+  p.tile.querySelector('.tmicw').innerHTML = micBadge(p.mic);
+  const warn = p.stream && (!p.cam || !p.remoteCamOk) ? 'Camera đã tắt' : '';
+  p.tile.querySelector('.wtext').textContent = warn;
+  p.tile.classList.toggle('bad', !!warn);
+  p.tile.classList.toggle('nocam', !p.stream);     // đang kết nối → hiện ảnh đại diện
+  updateCount();
+}
+
+function updateCount() {
+  const n = H.participants.size;
+  $('hostCount').textContent = n;
+  layoutTiles();
+}
+function sendTo(p, m) { try { if (p.conn && p.conn.open) p.conn.send(m); } catch (e) {} }
+function broadcast(m) { for (const p of H.participants.values()) sendTo(p, m); }
+function broadcastRoster() {
+  broadcast({
+    type: 'roster',
+    host: { name: state.name, mic: !!(H.micTrack && H.micTrack.enabled) },
+    list: [...H.participants.values()].filter(p => p.conn && p.conn.open)
+      .map(p => ({ id: p.id, name: p.name, mic: p.mic, cam: p.cam })),
+  });
+}
+
+/* =========================================================
+   CHAT
+   Mọi tin nhắn đi qua chủ phòng: học viên gửi → chủ phòng kiểm tra
+   (khóa chat, chống spam, lấy đúng tên) → phát lại cho cả phòng.
+   ========================================================= */
+const CHAT_MAX_LEN = 500;
+const CHAT_MIN_GAP_MS = 700;      // chống spam: mỗi học viên tối đa ~1 tin / 0,7 giây
+H.chat = []; H.chatSeq = 0; H.chatLocked = false;
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+// Hiển thị 1 tin nhắn (luôn dùng textContent → không chèn được mã độc)
+function renderChatMsg(logId, m, selfId) {
+  if (!m || typeof m.text !== 'string') return;
+  const log = $(logId);
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const mine = !!m.pid && m.pid === selfId;
+  const el = document.createElement('div');
+  el.className = 'cmsg' + (m.role === 'system' ? ' system' : m.role === 'host' ? ' host' : '') + (mine ? ' me' : '');
+  if (m.role === 'system') {
+    el.textContent = m.text;
+  } else {
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = (m.role === 'host' ? '👑 ' : '') + (mine ? 'Bạn' : String(m.from || '')) + ' · ' + fmtTime(m.ts);
+    const body = document.createElement('div');
+    body.textContent = m.text;
+    el.append(meta, body);
+  }
+  log.appendChild(el);
+  while (log.children.length > 300) log.firstChild.remove();
+  if (nearBottom || mine) log.scrollTop = log.scrollHeight;
+}
+
+/* ---------- phía chủ phòng ---------- */
+function hostPostChat(m) {
+  m.id = ++H.chatSeq; m.ts = Date.now();
+  H.chat.push(m);
+  if (H.chat.length > 100) H.chat.shift();
+  renderChatMsg('hChatLog', m, 'host');
+  if (chatPanelHidden() && m.role === 'student') { H.unread++; updateChatToggle(); }
+  broadcast({ type: 'chat', msg: m });
+}
+function hostSystem(text) { hostPostChat({ role: 'system', text }); }
+function hostReceiveChat(p, text) {
+  text = String(text || '').trim().slice(0, CHAT_MAX_LEN);
+  if (!text) return;
+  if (H.chatLocked) return sendTo(p, { type: 'chatNotice', text: 'Chủ phòng đang khóa chat.' });
+  const now = Date.now();
+  if (now - (p.lastChat || 0) < CHAT_MIN_GAP_MS) return sendTo(p, { type: 'chatNotice', text: 'Bạn gửi hơi nhanh, chờ một chút nhé.' });
+  p.lastChat = now;
+  hostPostChat({ role: 'student', from: p.name, pid: p.id, text });
+}
+function updateChatLockBtn() {
+  $('hChatLock').innerHTML = icon(H.chatLocked ? 'lock' : 'unlock') + (H.chatLocked ? 'Đã khóa chat' : 'Khóa chat');
+  $('hChatLock').classList.toggle('off', H.chatLocked);
+}
+$('hChatForm').onsubmit = e => {
+  e.preventDefault();
+  const t = $('hChatInput').value.trim().slice(0, CHAT_MAX_LEN);
+  if (!t || state.role !== 'host') return;
+  $('hChatInput').value = '';
+  hostPostChat({ role: 'host', from: state.name, pid: 'host', text: t });
+};
+$('hChatLock').onclick = () => {
+  H.chatLocked = !H.chatLocked;
+  updateChatLockBtn();
+  broadcast({ type: 'chatLock', on: H.chatLocked });
+  hostSystem(H.chatLocked ? 'Chủ phòng đã khóa chat của học viên' : 'Chủ phòng đã mở lại chat');
+};
+
+/* ---------- phía học viên ---------- */
+function studentShowChat(m, fromHistory) {
+  if (!m || typeof m.text !== 'string') return;
+  const selfId = peer && peer.id;
+  renderChatMsg('sChatLog', m, selfId);
+  // Đang xem toàn màn hình thì khung chat bị ẩn → báo bằng thông báo nổi
+  if (!fromHistory && document.fullscreenElement && m.role !== 'system' && m.pid !== selfId) {
+    toast('💬 ' + (m.from || '') + ': ' + m.text.slice(0, 120), 5000);
+  }
+}
+function setChatLock(on) {
+  S.chatLocked = on;
+  $('sChatInput').disabled = on;
+  $('sChatForm').querySelector('button').disabled = on;
+  $('sChatInput').placeholder = on ? '🔒 Chủ phòng đã khóa chat' : 'Nhắn cho cả lớp…';
+}
+$('sChatForm').onsubmit = e => {
+  e.preventDefault();
+  const t = $('sChatInput').value.trim().slice(0, CHAT_MAX_LEN);
+  if (!t || S.chatLocked || !S.conn || !S.conn.open) return;
+  try { S.conn.send({ type: 'chat', text: t }); $('sChatInput').value = ''; }
+  catch (err) { toast('Không gửi được tin nhắn.'); }
+};
+// Cho thông báo nổi hiện cả khi đang xem toàn màn hình
+document.addEventListener('fullscreenchange', () => {
+  (document.fullscreenElement || document.body).appendChild($('toast'));
+});
+
+/* =========================================================
+   HỌC VIÊN
+   - Không có quyền gì ngoài bật/tắt mic của mình.
+   - Bắt buộc có camera: không có camera thì không vào được;
+     camera tắt giữa chừng thì bị che màn hình + tắt tiếng bài giảng.
+   ========================================================= */
+const S = {
+  timer: null,
+  camTrack: null, micTrack: null, conn: null, call: null, videoSender: null,
+  joined: false, ended: false, camOk: false, gateTimer: null,
+};
+const CAM_CONSTRAINTS = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } };
+
+async function startStudent() {
+  const name = getName(); if (!name) return;
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) { lobbyMsg('Mã phòng gồm 6 ký tự.'); return; }
+  setLobbyBusy(true);
+  lobbyMsg('Đang xin quyền camera (bắt buộc) và micro…');
+
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({
+      video: CAM_CONSTRAINTS,
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    try { s = await navigator.mediaDevices.getUserMedia({ video: CAM_CONSTRAINTS }); toast('Không mở được micro – bạn vẫn xem và nghe được.'); }
+    catch (e2) {
+      setLobbyBusy(false);
+      lobbyMsg('Bắt buộc phải bật camera để vào phòng. Hãy cho phép quyền camera (biểu tượng ổ khóa trên thanh địa chỉ) rồi thử lại.');
+      return;
+    }
+  }
+  S.camTrack = s.getVideoTracks()[0];
+  S.micTrack = s.getAudioTracks()[0] || null;
+  if (S.micTrack) S.micTrack.enabled = false;     // vào phòng với mic tắt
+  hookCamTrack(S.camTrack);
+  state.role = 'student'; state.name = name; state.code = code;
+
+  lobbyMsg('Đang tìm phòng ' + code + '…');
+  const p = new Peer();
+  p.on('open', () => { peer = p; connectToHost(); });
+  p.on('error', err => {
+    if (S.joined) { if (err.type !== 'peer-unavailable') toast('Lỗi kết nối: ' + err.type); return; }
+    failJoin(err.type === 'peer-unavailable'
+      ? 'Không tìm thấy phòng ' + code + '. Kiểm tra lại mã, hoặc chủ phòng chưa mở phòng.'
+      : 'Lỗi kết nối (' + err.type + '). Thử lại sau.');
+  });
+  p.on('call', c => c.close());          // học viên không nhận cuộc gọi nào khác
+  p.on('connection', c => c.close());
+  p.on('disconnected', () => { if (!p.destroyed && S.joined) setTimeout(() => !p.destroyed && p.reconnect(), 1500); });
+  setTimeout(() => { if (!S.joined && !S.ended && state.role === 'student') failJoin('Không kết nối được tới phòng (quá thời gian). Thử lại.'); }, 20000);
+}
+
+function failJoin(msg) {
+  if (S.joined) return;
+  try { peer && peer.destroy(); } catch (e) {}
+  peer = null; state.role = null;
+  [S.camTrack, S.micTrack].forEach(t => t && t.stop());
+  setLobbyBusy(false);
+  lobbyMsg(msg);
+}
+
+function connectToHost() {
+  const hostId = PREFIX + state.code;
+  const conn = peer.connect(hostId, { metadata: { name: state.name }, reliable: true, serialization: 'json' });
+  S.conn = conn;
+  conn.on('open', () => {
+    if (S.joined) return;
+    S.joined = true;
+    enterStudentView();
+    const stream = new MediaStream([S.camTrack, ...(S.micTrack ? [S.micTrack] : [])]);
+    const call = peer.call(hostId, stream, { metadata: { name: state.name } });
+    S.call = call;
+    S.videoSender = videoSenderOf(call.peerConnection);
+    call.on('stream', onHostStream);
+    call.on('close', () => studentEnded('Mất kết nối với chủ phòng.'));
+    call.on('error', () => {});
+    const pc = call.peerConnection;
+    if (pc) pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'failed') studentEnded('Kết nối với chủ phòng bị gián đoạn (mạng chặn kết nối P2P).');
+    });
+    sendStatus();
+  });
+  conn.on('data', studentOnData);
+  conn.on('close', () => studentEnded('Chủ phòng đã kết thúc buổi học hoặc mất kết nối.'));
+  conn.on('error', () => {});
+}
+
+function enterStudentView() {
+  $('stuCode').textContent = state.code;
+  $('selfView').srcObject = new MediaStream([S.camTrack]);
+  show('studentView');
+  updateStudentMic();
+  applyCamGate();
+  S.gateTimer = setInterval(applyCamGate, 1000);
+  window.addEventListener('beforeunload', () => { try { S.conn.send({ type: 'bye' }); } catch (e) {} });
+}
+
+function onHostStream(s) {
+  const v = $('remoteVideo');
+  if (v.srcObject !== s) { v.srcObject = s; }
+  v.play().catch(() => {
+    // Nếu trình duyệt chặn tự phát âm thanh: chờ người dùng bấm 1 lần
+    $('waitText').textContent = 'Bấm vào đây để bắt đầu xem bài giảng';
+    $('waitOverlay').classList.remove('hidden');
+    $('waitOverlay').onclick = () => { v.play(); $('waitOverlay').classList.add('hidden'); };
+    return;
+  });
+  $('waitOverlay').classList.add('hidden');
+  applyCamGate();
+}
+
+function studentOnData(d) {
+  if (!d || typeof d !== 'object') return;
+  switch (d.type) {
+    case 'welcome':
+      $('stuHostName').textContent = d.hostName || 'Chủ phòng';
+      if (!S.timer) S.timer = startTimer('stuTimer', Number(d.startedAt) || Date.now());
+      setSharingLabel(d.sharing);
+      setChatLock(!!d.chatLocked);
+      if (Array.isArray(d.history)) d.history.forEach(m => studentShowChat(m, true));
+      break;
+    case 'chat': studentShowChat(d.msg, false); break;
+    case 'chatLock': setChatLock(!!d.on); break;
+    case 'chatNotice': toast(String(d.text || '')); break;
+    case 'sharing': setSharingLabel(d.on); break;
+    case 'roster': renderRoster(d); break;
+    case 'mute':
+      if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
+      break;
+    case 'kick': studentEnded('Bạn đã được chủ phòng mời ra khỏi phòng.'); break;
+    case 'end': studentEnded('Chủ phòng đã kết thúc buổi học.'); break;
+  }
+}
+
+function setSharingLabel(on) {
+  const l = $('stuStageLabel');
+  l.classList.remove('hidden');
+  l.textContent = on ? 'Chủ phòng đang chia sẻ màn hình' : 'Camera của chủ phòng';
+  l.classList.toggle('live', !!on);
+}
+
+function renderRoster(d) {
+  const ul = $('roster');
+  ul.innerHTML = '';
+  const add = (name, mic, tag) => {
+    const li = document.createElement('li');
+    const av = document.createElement('span'); av.className = 'av';
+    av.textContent = initials(name); av.style.background = avatarColor(name);
+    const n = document.createElement('span'); n.className = 'rname'; n.textContent = name;
+    li.append(av, n);
+    if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; li.append(t); }
+    li.insertAdjacentHTML('beforeend', micBadge(mic));
+    ul.appendChild(li);
+  };
+  if (d.host) add(String(d.host.name || ''), d.host.mic, 'Chủ phòng');
+  for (const p of d.list || []) add(String(p.name || ''), p.mic, peer && p.id === peer.id ? 'Bạn' : '');
+  $('rosterCount').textContent = (d.list || []).length + (d.host ? 1 : 0);
+}
+
+/* ---------- Mic ---------- */
+function setMic(on) {
+  if (!S.micTrack) { toast('Không có micro.'); return; }
+  S.micTrack.enabled = on;
+  updateStudentMic(); sendStatus();
+}
+function updateStudentMic() {
+  const on = !!(S.micTrack && S.micTrack.enabled);
+  setCtl($('sMic'), on ? 'mic' : 'micOff', on ? 'Tắt mic' : 'Bật mic', on ? '' : 'off');
+  $('sMic').disabled = !S.micTrack;
+}
+$('sMic').onclick = () => setMic(!(S.micTrack && S.micTrack.enabled));
+$('sFull').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $('stuStage').requestFullscreen().catch(() => {});
+};
+$('sLeave').onclick = () => {
+  try { S.conn.send({ type: 'bye' }); } catch (e) {}
+  setTimeout(() => studentEnded('Bạn đã rời phòng.'), 150);
+};
+
+/* ---------- Bắt buộc camera ---------- */
+function hookCamTrack(t) {
+  t.addEventListener('ended', applyCamGate);
+  t.addEventListener('mute', applyCamGate);
+  t.addEventListener('unmute', applyCamGate);
+}
+function camIsOk() {
+  const t = S.camTrack;
+  return !!t && t.readyState === 'live' && t.enabled && !t.muted;
+}
+function applyCamGate() {
+  if (state.role !== 'student' || S.ended) return;
+  const ok = camIsOk();
+  $('camBlock').classList.toggle('hidden', ok);
+  const v = $('remoteVideo');
+  v.muted = !ok;                                // không có camera → không nghe
+  v.style.visibility = ok ? 'visible' : 'hidden'; // và không xem
+  $('selfBox').classList.toggle('bad', !ok);
+  if (ok !== S.camOk) { S.camOk = ok; sendStatus(); }
+}
+$('camRetry').onclick = async () => {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: CAM_CONSTRAINTS });
+    const t = s.getVideoTracks()[0];
+    const old = S.camTrack;
+    S.camTrack = t; hookCamTrack(t);
+    if (!S.videoSender && S.call) S.videoSender = videoSenderOf(S.call.peerConnection);
+    if (S.videoSender) await S.videoSender.replaceTrack(t);
+    if (old && old !== t) old.stop();
+    $('selfView').srcObject = new MediaStream([t]);
+    applyCamGate();
+    toast('Đã bật lại camera.');
+  } catch (e) {
+    toast('Không bật được camera: ' + (e.message || e.name) + '. Kiểm tra quyền camera của trình duyệt.', 6000);
+  }
+};
+
+function sendStatus() {
+  try {
+    if (S.conn && S.conn.open) S.conn.send({ type: 'status', mic: !!(S.micTrack && S.micTrack.enabled), cam: S.camOk });
+  } catch (e) {}
+}
+
+function studentEnded(msg) {
+  if (S.ended || state.role !== 'student') return;
+  S.ended = true;
+  clearInterval(S.gateTimer);
+  [S.camTrack, S.micTrack].forEach(t => t && t.stop());
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  endWith(msg);
+}
