@@ -14,8 +14,8 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
 - **Ghi hình buổi học (chủ phòng):** bấm Ghi hình → chọn nơi lưu video → Bắt đầu ghi. Video có màn hình
   đang chia sẻ (hoặc camera cả lớp) kèm toàn bộ âm thanh. Học viên thấy nhãn “Đang ghi hình”.
 - Học viên bắt buộc nhập họ tên; mở bằng link mời thì vào thẳng màn hình “Tham gia lớp học”.
-- **Phông nền camera (chủ phòng và học viên):** mặc định làm mờ phông nền. Có thể chọn mờ nhẹ, không hiệu ứng,
-  nền màu có sẵn hoặc ảnh của bạn. Phần tách người khỏi nền (MediaPipe) chạy ngay trên máy, không gửi hình đi đâu.
+- **Phông nền camera (chủ phòng và học viên):** mặc định chưa bật, mỗi người tự bật bằng nút “Phông nền”.
+  Có thể chọn làm mờ, mờ nhẹ, nền màu có sẵn hoặc ảnh của bạn. Phần tách người khỏi nền (MediaPipe) chạy ngay trên máy, không gửi hình đi đâu.
 - Bố cục: chưa share thì camera chia lưới; khi share thì màn hình share ở khung lớn bên trái,
   camera xếp cột dọc bên phải.
 

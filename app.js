@@ -123,7 +123,7 @@ function startTimer(elId, since) {
    Camera gốc → tách người khỏi nền bằng MediaPipe (chạy ngay trên máy,
    không gửi hình đi đâu) → vẽ lên canvas với nền đã chọn → luồng gửi đi.
    Luồng gửi đi là cố định, nên đổi phông nền không cần kết nối lại.
-   Mặc định: làm mờ phông nền.
+   Mặc định: CHƯA bật phông nền – người dùng tự bật trong nút "Phông nền".
    ========================================================= */
 const MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
@@ -139,7 +139,7 @@ const BG_PRESETS = [
   { id: 'upload', label: 'Ảnh của bạn' },
 ];
 const FX = {
-  mode: 'blur', raw: null, out: null, W: 640, H: 360,
+  mode: 'none', raw: null, out: null, W: 640, H: 360,
   canvas: null, ctx: null, inCanvas: null, inCtx: null, maskCanvas: null, maskCtx: null, maskImg: null,
   bgCache: {}, userImg: null, segmenter: null, segLoading: null, segFailed: false,
   paused: false, gen: 0, video: null, worker: null, frames: 0,
@@ -162,10 +162,8 @@ FX.init = function (raw) {
   FX.maskImg = FX.maskCtx.createImageData(iw, ih);
   FX.ctx.fillStyle = '#000'; FX.ctx.fillRect(0, 0, W, H);
   FX.out = FX.canvas.captureStream(30).getVideoTracks()[0];
-  const saved = localStorage.getItem('lophoc-bg');
-  FX.mode = BG_PRESETS.some(p => p.id === saved) && saved !== 'upload' ? saved : 'blur';
+  FX.mode = 'none';                                // vào phòng: phông nền luôn tắt, tự bật thủ công
   FX.setRaw(raw);
-  if (FX.mode !== 'none') FX.loadSegmenter();
   return FX.out;
 };
 
@@ -251,6 +249,7 @@ FX.render = function (src) {
     c.drawImage(FX.bgCanvas(p), 0, 0, W, H);
   }
   c.restore();
+  if (!FX.warm) { FX.warm = true; setBgStatus(''); }   // khung hình có hiệu ứng đầu tiên đã xong
 };
 
 // Nền màu / ảnh, vẽ sẵn 1 lần
@@ -285,7 +284,7 @@ FX.loadSegmenter = function () {
       outputCategoryMask: false, outputConfidenceMasks: true });
     try { FX.segmenter = await ImageSegmenter.createFromOptions(files, opts('GPU')); }
     catch (e) { FX.segmenter = await ImageSegmenter.createFromOptions(files, opts('CPU')); }
-    setBgStatus('');
+    if (!FX.warm) setBgStatus('Đang khởi động hiệu ứng… (chỉ lần đầu, vài giây)');
   })().catch(e => {
     console.warn(e);
     FX.segFailed = true; FX.segLoading = null;
@@ -297,8 +296,7 @@ FX.loadSegmenter = function () {
 FX.setMode = function (id) {
   if (id === 'upload') { $('bgFile').click(); return; }
   FX.mode = id;
-  localStorage.setItem('lophoc-bg', id);
-  if (id !== 'none') FX.loadSegmenter();
+  if (id !== 'none') FX.loadSegmenter();          // chỉ tải bộ tách nền khi người dùng chọn hiệu ứng
   renderBgOptions();
 };
 
@@ -318,7 +316,7 @@ function renderBgOptions() {
     else th.innerHTML = icon(p.id === 'none' ? 'ban' : p.id === 'upload' ? 'image' : 'blur');
     if (p.id === 'blur') th.classList.add('strong');
     const lb = document.createElement('span'); lb.className = 'bg-lb';
-    lb.textContent = p.label + (p.id === 'blur' ? ' (mặc định)' : '');
+    lb.textContent = p.label + (p.id === 'none' ? ' (mặc định)' : '');
     b.append(th, lb);
     b.onclick = () => FX.setMode(p.id);
     box.appendChild(b);
