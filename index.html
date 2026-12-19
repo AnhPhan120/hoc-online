@@ -147,7 +147,10 @@
 
   /* ---------- CHAT ---------- */
   .chat{flex:1;display:flex;flex-direction:column;border-top:1px solid var(--line);min-height:0}
-  #hChatPanel .chat{border-top:0}
+  #hChatPanel .chat, #sSide .chat{border-top:0}
+  #sPeoplePane{max-height:none;flex:1}
+  .lock-note{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#fca5a5}
+  .lock-note svg{width:13px;height:13px}
   .chat .sec-h{padding:14px 14px 0;margin:0}
   .chat-log{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0}
   .cmsg{max-width:86%;align-self:flex-start;background:var(--surface2);border:1px solid var(--line);border-radius:14px 14px 14px 4px;
@@ -483,13 +486,16 @@
       </div>
       <div class="self" id="selfBox"><video id="selfView" autoplay muted playsinline></video><span>Bạn</span></div>
     </div>
-    <aside class="side">
-      <div class="side-top">
-        <div class="sec-h"><h3><i data-icon="users"></i>Trong phòng</h3><span id="rosterCount" class="count">0</span></div>
+    <aside class="side" id="sSide">
+      <div class="side-tabs">
+        <button id="sTabChat" class="stab sel"><i data-icon="chat"></i>Trò chuyện <span id="sTabUnread" class="count red hidden">0</span></button>
+        <button id="sTabPeople" class="stab"><i data-icon="users"></i>Trong phòng <span id="rosterCount" class="count">0</span></button>
+      </div>
+      <div class="side-top hidden" id="sPeoplePane">
         <ul id="roster"></ul>
       </div>
-      <div class="chat">
-        <div class="sec-h"><h3><i data-icon="chat"></i>Trò chuyện</h3></div>
+      <div class="chat" id="sChatPane">
+        <div class="sec-h"><h3>Tin nhắn cả lớp</h3><span id="sChatLockNote" class="lock-note hidden"><i data-icon="lock"></i>Đã khóa</span></div>
         <div id="sChatLog" class="chat-log"></div>
         <form id="sChatForm" class="chat-form" autocomplete="off">
           <input id="sChatInput" class="field" maxlength="500" placeholder="Nhắn cho cả lớp…">
@@ -501,6 +507,7 @@
   <footer class="controls">
     <button id="sMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
     <button id="sBg" class="ctl" title="Chọn phông nền camera"><span class="ic"><i data-icon="bg"></i></span><span class="lbl">Phông nền</span></button>
+    <button id="sChatToggle" class="ctl on" title="Ẩn / hiện khung chat"><span class="ic"><i data-icon="chat"></i><span id="sUnread" class="badge hidden">0</span></span><span class="lbl">Ẩn chat</span></button>
     <button id="sFull" class="ctl"><span class="ic"><i data-icon="full"></i></span><span class="lbl">Toàn màn hình</span></button>
     <div class="sep"></div>
     <button id="sLeave" class="ctl end"><span class="ic"><i data-icon="leave"></i><span>Rời phòng</span></span><span class="lbl">&nbsp;</span></button>

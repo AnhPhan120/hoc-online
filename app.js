@@ -1252,10 +1252,37 @@ $('hChatLock').onclick = () => {
 };
 
 /* ---------- phía học viên ---------- */
+// Cột bên phải: tab Trò chuyện / Trong phòng + nút Ẩn/Hiện chat
+function sChatHidden() { return $('sSide').classList.contains('hidden'); }
+function updateStuChatBadges() {
+  const n = S.unread > 99 ? '99+' : S.unread;
+  $('sUnread').textContent = n; $('sUnread').classList.toggle('hidden', !S.unread);
+  $('sTabUnread').textContent = n; $('sTabUnread').classList.toggle('hidden', !S.unread);
+  const b = $('sChatToggle');
+  b.querySelector('.lbl').textContent = sChatHidden() ? 'Hiện chat' : 'Ẩn chat';
+  b.classList.toggle('on', !sChatHidden());
+}
+function setStuTab(tab) {
+  S.sideTab = tab;
+  $('sTabChat').classList.toggle('sel', tab === 'chat');
+  $('sTabPeople').classList.toggle('sel', tab === 'people');
+  $('sChatPane').classList.toggle('hidden', tab !== 'chat');
+  $('sPeoplePane').classList.toggle('hidden', tab !== 'people');
+  if (tab === 'chat') { S.unread = 0; const log = $('sChatLog'); log.scrollTop = log.scrollHeight; setTimeout(() => $('sChatInput').focus(), 0); }
+  updateStuChatBadges();
+}
+$('sTabChat').onclick = () => setStuTab('chat');
+$('sTabPeople').onclick = () => setStuTab('people');
+$('sChatToggle').onclick = () => {
+  $('sSide').classList.toggle('hidden');
+  if (!sChatHidden()) setStuTab('chat'); else updateStuChatBadges();
+};
 function studentShowChat(m, fromHistory) {
   if (!m || typeof m.text !== 'string') return;
   const selfId = peer && peer.id;
   renderChatMsg('sChatLog', m, selfId);
+  // Đang ẩn chat hoặc đang xem tab "Trong phòng" → đếm tin chưa đọc
+  if (!fromHistory && m.pid !== selfId && m.role !== 'system' && (sChatHidden() || S.sideTab !== 'chat')) { S.unread++; updateStuChatBadges(); }
   // Đang xem toàn màn hình thì khung chat bị ẩn → báo bằng thông báo nổi
   if (!fromHistory && document.fullscreenElement && m.role !== 'system' && m.pid !== selfId) {
     toast('💬 ' + (m.from || '') + ': ' + m.text.slice(0, 120), 5000);
@@ -1266,6 +1293,7 @@ function setChatLock(on) {
   $('sChatInput').disabled = on;
   $('sChatForm').querySelector('button').disabled = on;
   $('sChatInput').placeholder = on ? '🔒 Chủ phòng đã khóa chat' : 'Nhắn cho cả lớp…';
+  $('sChatLockNote').classList.toggle('hidden', !on);
 }
 $('sChatForm').onsubmit = e => {
   e.preventDefault();
@@ -1286,6 +1314,7 @@ document.addEventListener('fullscreenchange', () => {
      camera tắt giữa chừng thì bị che màn hình + tắt tiếng bài giảng.
    ========================================================= */
 const S = {
+  sideTab: 'chat', unread: 0,          // cột bên phải: tab đang mở, số tin chưa đọc
   timer: null,
   camTrack: null, micTrack: null, conn: null, call: null, videoSender: null,
   joined: false, ended: false, camOk: false, gateTimer: null,
