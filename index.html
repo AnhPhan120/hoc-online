@@ -95,6 +95,13 @@
   .invite-only{display:none}
   #lobby.invite .invite-only{display:block}
   #lobby.invite .create-opt{display:none}
+  /* 2 link: trang chủ trì chỉ có Tạo lớp học, trang học viên chỉ có Vào lớp học */
+  #lobby.page-host .opt:not(.create-opt), #lobby.page-host .student-only{display:none}
+  #lobby.page-student .create-opt, #lobby.page-student .host-only{display:none}
+  #lobby.page-host .note{display:none}
+  .link-pill{cursor:pointer;color:var(--text)}
+  .link-pill:hover{background:var(--surface3)}
+  .link-pill svg{width:14px;height:14px}
   .switch{font-size:12.5px;margin:10px 0 0}
   .switch a{color:#a9bbff}
   .msg{min-height:20px;font-size:13.5px;color:#fbbf24;margin:12px 0 0;line-height:1.45}
@@ -374,7 +381,9 @@
         </div>
       </div>
       <p class="note"><i data-icon="cam"></i>Học viên bắt buộc nhập tên và bật camera để vào phòng.</p>
-      <p class="invite-only switch"><a href="#" id="notInvite">Tạo phòng mới thay vì tham gia</a></p>
+      <p class="invite-only switch student-only"><a href="#" id="notInvite">Nhập mã phòng khác</a></p>
+      <p class="switch student-only">Bạn là người chủ trì? <a id="toHostPage" href="chu-tri/">Mở trang tạo lớp học</a></p>
+      <p class="switch host-only">Bạn là học viên? <a id="toStudentPage" href="./">Mở trang vào lớp học</a></p>
       <p id="lobbyMsg" class="msg"></p>
     </div>
   </div>
@@ -387,6 +396,7 @@
       <div class="logo"><div class="logo-mark"><i data-icon="cap"></i></div></div>
       <span class="pill code">Mã phòng <b id="hostCode"></b>
         <button id="copyBtn" title="Sao chép mã phòng"><i data-icon="copy"></i></button></span>
+      <button id="copyLinkBtn" class="pill link-pill" title="Sao chép link học viên (đã kèm mã phòng)"><i data-icon="link"></i>Link học viên</button>
       <span class="pill"><i data-icon="clock"></i><b id="hostTimer">00:00</b></span>
     </div>
     <div class="bar-r">

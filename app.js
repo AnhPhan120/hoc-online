@@ -71,6 +71,7 @@ const ICONS = {
   leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   unlock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
@@ -358,19 +359,36 @@ $('nameInput').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
 });
-const hashCode = location.hash.replace('#', '').trim().toUpperCase();
+/* ---------- 2 link: chủ trì (chỉ Tạo lớp học) / học viên (chỉ Vào lớp học) ----------
+   Link học viên : .../hoc-online/            (hoặc .../hoc-online/#MÃPHÒNG – điền sẵn mã)
+   Link chủ trì  : .../hoc-online/chu-tri/    (chuyển sang .../hoc-online/?chu-tri)      */
+const PAGE = new URLSearchParams(location.search).has('chu-tri') ? 'host' : 'student';
+const BASE_URL = location.protocol.startsWith('http') ? location.origin + location.pathname : '';
+const HOST_URL = BASE_URL ? BASE_URL + 'chu-tri/' : '?chu-tri';
+function studentLink(code) { return (BASE_URL || location.href.split(/[?#]/)[0]) + (code ? '#' + code : ''); }
+$('lobby').classList.add(PAGE === 'host' ? 'page-host' : 'page-student');
+document.title = PAGE === 'host' ? 'Lớp học P2P – Chủ trì' : 'Lớp học P2P – Học viên';
+const hashCode = PAGE === 'host' ? '' : location.hash.replace('#', '').trim().toUpperCase();
 if (hashCode) $('codeInput').value = hashCode;
+$('toHostPage').href = HOST_URL;
+$('toStudentPage').href = studentLink('');
 // Mở bằng link mời → màn hình "Tham gia lớp học", hỏi tên ngay
 function setInviteMode(on) {
   $('lobby').classList.toggle('invite', on);
-  $('lobbyTitle').textContent = on ? 'Tham gia lớp học' : 'Bắt đầu';
+  if (PAGE === 'host') {
+    $('lobbyTitle').textContent = 'Tạo lớp học';
+    $('lobbySub').textContent = 'Trang dành cho người chủ trì. Tạo phòng rồi gửi mã hoặc link học viên cho mọi người.';
+    return;
+  }
+  $('lobbyTitle').textContent = 'Vào lớp học';
   $('lobbySub').textContent = on
     ? 'Bạn được mời vào phòng ' + $('codeInput').value + '. Nhập họ và tên để chủ phòng biết bạn là ai.'
-    : 'Tạo lớp mới hoặc vào lớp bằng mã phòng.';
-  $('joinBtn').classList.toggle('primary', on);
+    : 'Nhập họ tên và mã phòng 6 ký tự do người chủ trì gửi.';
+  $('joinBtn').classList.add('primary');
 }
+setInviteMode(false);
 if (/^[A-Z0-9]{6}$/.test(hashCode)) { setInviteMode(true); setTimeout(() => $('nameInput').focus(), 50); }
-$('notInvite').onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname); setInviteMode(false); };
+$('notInvite').onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname); $('codeInput').value = ''; setInviteMode(false); };
 $('createBtn').onclick = startHost;
 $('joinBtn').onclick = startStudent;
 $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') startStudent(); });
@@ -634,6 +652,12 @@ $('hEnd').onclick = async () => {
 };
 $('hRec').onclick = () => REC.recorder ? stopRecording() : openRecDialog();
 $('hBg').onclick = () => toggleBgPanel();
+// Sao chép LINK HỌC VIÊN (đã kèm mã phòng – học viên mở là điền sẵn mã)
+$('copyLinkBtn').onclick = async () => {
+  const link = studentLink(state.code);
+  try { await navigator.clipboard.writeText(link); toast('Đã sao chép link học viên: ' + link); }
+  catch (e) { prompt('Sao chép link này gửi cho học viên:', link); }
+};
 // Chỉ sao chép MÃ PHÒNG (không phải link)
 $('copyBtn').onclick = async () => {
   try { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng: ' + state.code); }

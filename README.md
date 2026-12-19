@@ -19,10 +19,17 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
 - Bố cục: chưa share thì camera chia lưới; khi share thì màn hình share ở khung lớn bên trái,
   camera xếp cột dọc bên phải.
 
+## Hai link
+- **Người chủ trì:** https://anhphan120.github.io/hoc-online/chu-tri/ – chỉ có phần **Tạo lớp học**.
+- **Người tham gia:** https://anhphan120.github.io/hoc-online/ – chỉ có phần **Vào lớp học**.
+
+Hai link dùng chung một hệ thống: phòng tạo ở link chủ trì thì vào được bằng link người tham gia.
+
 ## Cách dùng
 1. Mở trang bằng Chrome hoặc Edge trên máy tính.
-2. Chủ phòng nhập tên → **Tạo phòng** → bấm biểu tượng sao chép cạnh mã phòng → gửi mã cho học viên.
-3. Học viên nhập tên và mã phòng → **Vào phòng** → cho phép camera.
+2. Chủ phòng mở **link chủ trì**, nhập tên → **Tạo phòng**. Bấm **Link học viên** (link đã kèm mã phòng)
+   hoặc biểu tượng sao chép cạnh mã phòng (chỉ chép mã) → gửi cho học viên.
+3. Học viên mở **link người tham gia** (hoặc link học viên đã kèm mã), nhập tên và mã phòng → **Vào phòng** → cho phép camera.
 4. Khi chia sẻ, chọn **Thẻ (Tab)** hoặc **Toàn màn hình** và bật **"Chia sẻ âm thanh"**.
 
 Phòng phù hợp khoảng 10–15 học viên (giới hạn bởi tốc độ tải lên của chủ phòng).
