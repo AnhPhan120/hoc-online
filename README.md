@@ -45,9 +45,9 @@ Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập 
 
 **Mở cuộc họp**
 1. Mở nhóm lớp, vào tab **Cuộc họp**, đặt tên buổi học (không bắt buộc) rồi bấm **Tạo cuộc họp**.
-2. Phòng họp mở ở tab mới. Kiểm tra họ tên, bấm **Tạo phòng**, rồi cho phép dùng camera và micro.
-3. Học sinh trong nhóm sẽ thấy nút **Tham gia**. Hãy giữ tab phòng họp mở trong suốt buổi học.
-4. Học xong bấm **Kết thúc**. Nếu lỡ đóng tab, vào lại tab **Cuộc họp** và bấm **Đánh dấu kết thúc**.
+2. Phòng họp được tạo và mở luôn trong tab đang dùng. Lần đầu, hãy cho phép dùng camera và micro khi trình duyệt hỏi.
+3. Học sinh trong nhóm sẽ thấy nút **Tham gia**. Trong buổi học đừng rời trang này. Muốn xem bài tập thì mở thêm một tab khác.
+4. Học xong bấm **Kết thúc**, rồi bấm **Về nhóm lớp**. Nếu lỡ đóng tab mà lớp vẫn báo đang họp, vào lại tab **Cuộc họp** và bấm **Đánh dấu kết thúc**.
 
 **Trong phòng họp**
 

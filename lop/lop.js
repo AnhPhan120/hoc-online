@@ -400,7 +400,8 @@ async function veHocSinh() {
 /* ---------- Tab Cuộc họp ---------- */
 function moPhong(url) {
   try { localStorage.setItem('lophoc-name', st.me.full_name.slice(0, 30)); } catch (e) {}      // điền sẵn tên thật ở phòng họp
-  window.open(url, '_blank');
+  sessionStorage.setItem('lophoc-ve', location.hash);                                          // họp xong quay về đúng nhóm này
+  location.href = url;
 }
 function theHop() {
   const m = st.live[st.cls.id];
@@ -422,11 +423,11 @@ function theHop() {
   const ten = h('input', { class: 'field', id: 'tenHop', maxlength: 120, placeholder: 'VD: Ôn tập chương 1' });
   return h('form', { class: 'card', id: 'taoHop', onsubmit: e => {
     e.preventDefault();
-    moPhong(`phong/?chu-tri&lop=${st.cls.id}&ten=${encodeURIComponent(ten.value.trim() || 'Buổi học')}`);
+    moPhong(`phong/?chu-tri&ngay&lop=${st.cls.id}&ten=${encodeURIComponent(ten.value.trim() || 'Buổi học')}`);
   } }, h('h3', {}, 'Bắt đầu cuộc họp cho nhóm này'),
     h('label', { class: 'l', for: 'tenHop' }, 'Tên buổi học (không bắt buộc)'),
     h('div', { class: 'row' }, h('div', { class: 'grow' }, ten), h('button', { class: 'btn primary', type: 'submit' }, 'Tạo cuộc họp')),
-    h('p', { class: 'muted', style: 'margin-top:10px;font-size:13px' }, 'Phòng họp mở ở tab mới. Tạo phòng xong là học sinh trong nhóm thấy nút Tham gia.'));
+    h('p', { class: 'muted', style: 'margin-top:10px;font-size:13px' }, 'Bấm là vào phòng họp luôn, học sinh trong nhóm sẽ thấy nút Tham gia.'));
 }
 async function veHop() {
   const cu = (await run(sb.from('meetings').select('id,title,started_at,ended_at,dang_mo').eq('class_id', st.cls.id)

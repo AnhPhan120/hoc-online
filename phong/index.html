@@ -99,6 +99,7 @@
   #lobby.page-host .opt:not(.create-opt), #lobby.page-host .student-only{display:none}
   #lobby.page-student .create-opt, #lobby.page-student .host-only{display:none}
   #lobby.page-host .note{display:none}
+  #lobby.auto .create-opt{display:none}
 
   .switch{font-size:12.5px;margin:10px 0 0}
   .switch a{color:#a9bbff}
@@ -516,7 +517,7 @@
     <div class="big-ic"><i data-icon="cap"></i></div>
     <h2 style="margin-bottom:8px">Buổi học đã kết thúc</h2>
     <p id="endMsg" class="sub"></p>
-    <button class="btn primary block" onclick="location.reload()">Về trang chính</button>
+    <button id="endBack" class="btn primary block">Về nhóm lớp</button>
   </div>
 </section>
 

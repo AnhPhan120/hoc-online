@@ -26,7 +26,12 @@ function randCode() {
   return s;
 }
 function lobbyMsg(t) { $('lobbyMsg').textContent = t || ''; }
-function setLobbyBusy(b) { $('createBtn').disabled = $('joinBtn').disabled = b; }
+function setLobbyBusy(b) {
+  $('createBtn').disabled = $('joinBtn').disabled = b;
+  if (!b && $('lobby').classList.contains('auto')) { $('lobby').classList.remove('auto'); setInviteMode(false); }   // tự tạo không được → hiện lại nút Tạo phòng
+}
+// Trang nhóm lớp đã mở phòng này (cùng một tab), kèm #nhóm/tab để quay về đúng chỗ
+function veNhomLop() { location.href = '../' + (sessionStorage.getItem('lophoc-ve') || ''); }
 // Tên: bỏ ký tự điều khiển, gộp khoảng trắng, tối đa 30 ký tự; hợp lệ khi có ≥ 2 ký tự và có chữ cái
 function cleanName(s) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
 function validName(n) { return n.length >= 2 && /\p{L}/u.test(n); }
@@ -360,7 +365,8 @@ $('nameInput').addEventListener('keydown', e => {
   if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
 });
 /* ---------- Phòng họp: chỉ mở từ trang nhóm lớp (link duy nhất .../hoc-online/) ----------
-   Giáo viên: phong/?chu-tri&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/#MÃPHÒNG
+   Giáo viên: phong/?chu-tri&ngay&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/#MÃPHÒNG
+   "ngay" = tạo phòng luôn, dùng một lần rồi bỏ khỏi địa chỉ để F5 hay nút Back không tạo thêm phòng.
    Chưa đăng nhập, hoặc mở phòng mà không thuộc nhóm nào → đưa về trang chính.              */
 const PAGE = new URLSearchParams(location.search).has('chu-tri') ? 'host' : 'student';
 const daDangNhap = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
@@ -394,7 +400,7 @@ const hopReady = PAGE === 'host' && new URLSearchParams(location.search).get('lo
   await nap('../lop/config.js');
   await nap('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js', 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p');
   await nap('../lop/hop.js');
-  LopHop.tenLop().then(t => { if (t) $('lobbySub').textContent = 'Cuộc họp của ' + t + '. Bấm Tạo phòng là học sinh trong nhóm thấy nút Tham gia.'; }).catch(() => {});
+  LopHop.tenLop().then(t => { if (t) $('lobbySub').textContent = 'Cuộc họp của ' + t + ($('lobby').classList.contains('auto') ? '.' : '. Bấm Tạo phòng là học sinh trong nhóm thấy nút Tham gia.'); }).catch(() => {});
   return true;
 })() : null;
 if (hopReady) hopReady.catch(() => {});                 // lỗi được báo khi tạo phòng xong
@@ -410,7 +416,17 @@ if (!navigator.mediaDevices || !window.RTCPeerConnection) {
 } else if (typeof Peer === 'undefined') {
   lobbyMsg('Không tải được thư viện kết nối (PeerJS). Kiểm tra Internet rồi tải lại trang.');
   setLobbyBusy(true);
+} else if (PAGE === 'host' && daDangNhap && new URLSearchParams(location.search).has('ngay')) {
+  history.replaceState(null, '', location.href.replace('&ngay', ''));
+  if (validName(cleanName($('hostNameInput').value))) {
+    $('lobby').classList.add('auto');
+    $('lobbyTitle').textContent = 'Đang mở phòng họp…';
+    $('lobbySub').textContent = 'Nếu trình duyệt hỏi, hãy cho phép dùng camera và micro.';
+    setTimeout(startHost);                                // chờ nạp xong phần còn lại của file
+  }
 }
+$('veLop').onclick = e => { e.preventDefault(); veNhomLop(); };
+$('endBack').onclick = veNhomLop;
 
 /* =========================================================
    CHỦ PHÒNG
@@ -444,6 +460,7 @@ async function startHost() {
     try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); toast('Không mở được camera – chỉ dùng micro.'); }
     catch (e2) { s = new MediaStream(); toast('Không mở được camera và micro.'); }
   }
+  H.audioCtx.resume().catch(() => {});         // tự tạo phòng: trình duyệt có thể tạm giữ âm thanh cho tới khi được phép
   H.rawCam = s.getVideoTracks()[0] || null;
   H.camTrack = H.rawCam ? FX.init(H.rawCam) : null;   // camera đã qua xử lý phông nền
   H.micTrack = s.getAudioTracks()[0] || null;
@@ -505,10 +522,13 @@ function enterHostView() {
   new ResizeObserver(layoutTiles).observe($('tiles'));
   setInterval(updateSpeaking, 250);
   window.addEventListener('beforeunload', e => {
-    if (REC.recorder) { e.preventDefault(); e.returnValue = ''; return; }   // đang ghi → hỏi lại trước khi đóng
+    // đang ghi hoặc lớp còn học viên → hỏi lại, tránh lỡ bấm Back làm cả lớp bị thoát
+    if (REC.recorder || (peer && H.participants.size)) { e.preventDefault(); e.returnValue = ''; return; }
     broadcast({ type: 'end' });
   });
-  document.addEventListener('click', () => H.audioCtx.state === 'suspended' && H.audioCtx.resume());
+  window.addEventListener('pagehide', () => { if (peer) broadcast({ type: 'end' }); });
+  for (const ev of ['click', 'keydown']) document.addEventListener(ev, () => H.audioCtx.state === 'suspended' && H.audioCtx.resume());
+  setTimeout(() => H.audioCtx.state === 'suspended' && toast('Bấm vào bất kỳ đâu trong phòng để bật âm thanh.', 10000), 3000);
 }
 
 /* ---------- Bố cục: lưới khi chưa share, cột dọc bên phải khi share ---------- */
