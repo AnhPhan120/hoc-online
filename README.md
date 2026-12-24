@@ -51,6 +51,8 @@ Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập 
 
 **Trong phòng họp**
 
+Ai đang nói thì khung của người đó sáng viền xanh lá.
+
 | Muốn làm | Cách làm |
 |---|---|
 | Chia sẻ màn hình kèm tiếng | Bấm **Chia sẻ màn hình**, chọn **Thẻ (Tab)** hoặc **Toàn màn hình**, bật **Chia sẻ âm thanh** |

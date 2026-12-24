@@ -523,7 +523,7 @@ function enterHostView() {
   updateRecButton();
   updateCount();
   new ResizeObserver(layoutTiles).observe($('tiles'));
-  setInterval(updateSpeaking, 250);
+  setInterval(updateSpeaking, 150);
   window.addEventListener('beforeunload', e => {
     // đang ghi hoặc lớp còn học viên → hỏi lại, tránh lỡ bấm Back làm cả lớp bị thoát
     if (REC.recorder || (peer && H.participants.size)) { e.preventDefault(); e.returnValue = ''; return; }
@@ -549,7 +549,7 @@ function createSelfTile() {
   if (H.camTrack) el.querySelector('video').srcObject = new MediaStream([H.camTrack]);
   $('tiles').prepend(el);
   if (H.micTrack) {           // đo âm lượng mic của mình để sáng viền khi nói
-    H.micAnalyser = H.audioCtx.createAnalyser(); H.micAnalyser.fftSize = 512;
+    H.micAnalyser = H.audioCtx.createAnalyser(); H.micAnalyser.fftSize = 2048;
     H.micSource.connect(H.micAnalyser);
   }
   renderSelfTile();
@@ -586,20 +586,35 @@ function setLayoutMode() {
   layoutTiles();
 }
 // Sáng viền xanh ô của người đang nói
-const levelBuf = new Uint8Array(512);
+const levelBuf = new Uint8Array(2048);
 function isSpeaking(an) {
   if (!an) return false;
   an.getByteTimeDomainData(levelBuf);
   let sum = 0;
   for (const x of levelBuf) { const v = (x - 128) / 128; sum += v * v; }
-  return Math.sqrt(sum / levelBuf.length) > 0.04;
+  return Math.sqrt(sum / levelBuf.length) > 0.02;
+}
+// Giữ sáng thêm 0,6 giây để viền không nhấp nháy giữa các tiếng
+function dangNoi(o, an, micOn) {
+  if (!micOn) { o.noiLuc = 0; return false; }
+  if (isSpeaking(an)) o.noiLuc = Date.now();
+  return Date.now() - (o.noiLuc || 0) < 600;
 }
 function updateSpeaking() {
   const me = $('selfTile');
-  if (me) me.classList.toggle('speaking', !!(H.micTrack && H.micTrack.enabled) && isSpeaking(H.micAnalyser));
+  const host = dangNoi(H, H.micAnalyser, !!(H.micTrack && H.micTrack.enabled)), ids = [];
+  if (me) me.classList.toggle('speaking', host);
+  let mo = 0;
   for (const p of H.participants.values()) {
-    if (p.tile) p.tile.classList.toggle('speaking', p.mic && !p.tile.classList.contains('bad') && isSpeaking(p.analyser));
+    if (p.conn && p.conn.open) mo++;
+    if (!p.tile) continue;
+    const noi = dangNoi(p, p.analyser, p.mic && !p.tile.classList.contains('bad'));
+    p.tile.classList.toggle('speaking', noi);
+    if (noi) ids.push(p.id);
   }
+  // Báo cho học viên khi có thay đổi (hoặc có người mới vào) để máy họ cũng sáng viền
+  const khoa = mo + '|' + host + '|' + ids.join();
+  if (khoa !== H.noiKhoa) { H.noiKhoa = khoa; broadcast({ type: 'speaking', host, ids }); }
 }
 
 /* ---------- Ẩn / hiện chat ---------- */
@@ -836,7 +851,7 @@ function attachParticipantStream(p, s) {
   if (p.source) { try { p.source.disconnect(); } catch (e) {} p.source = null; }
   if (s.getAudioTracks().length) {
     p.source = H.audioCtx.createMediaStreamSource(s);
-    p.analyser = H.audioCtx.createAnalyser(); p.analyser.fftSize = 512;
+    p.analyser = H.audioCtx.createAnalyser(); p.analyser.fftSize = 2048;
     p.source.connect(p.analyser);
     for (const q of H.participants.values()) if (q !== p && q.dest) p.source.connect(q.dest);
     p.source.connect(H.recBus);
@@ -1471,7 +1486,8 @@ function studentOnData(d) {
     case 'chatNotice': toast(String(d.text || '')); break;
     case 'recording': setStudentRec(!!d.on); break;
     case 'sharing': setSharingLabel(d.on); break;
-    case 'roster': renderRoster(d); break;
+    case 'roster': renderRoster(d); veNguoiNoi(); break;
+    case 'speaking': S.noi = { host: !!d.host, ids: Array.isArray(d.ids) ? d.ids : [] }; veNguoiNoi(); break;
     case 'mute':
       if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
       break;
@@ -1488,11 +1504,20 @@ function setSharingLabel(on) {
   l.classList.toggle('live', !!on);
 }
 
+// Sáng viền xanh lá: khung lớn khi chủ phòng nói, khung nhỏ khi mình nói, danh sách "Trong phòng" cho mọi người
+function veNguoiNoi() {
+  const n = S.noi || { host: false, ids: [] };
+  $('stuStage').classList.toggle('speaking', n.host);
+  $('selfBox').classList.toggle('speaking', !!peer && n.ids.includes(peer.id));
+  for (const li of $('roster').children) li.classList.toggle('speaking', li.dataset.id ? n.ids.includes(li.dataset.id) : n.host);
+}
+
 function renderRoster(d) {
   const ul = $('roster');
   ul.innerHTML = '';
-  const add = (name, mic, tag) => {
+  const add = (name, mic, tag, id) => {
     const li = document.createElement('li');
+    li.dataset.id = id || '';                    // trống = chủ phòng
     const av = document.createElement('span'); av.className = 'av';
     av.textContent = initials(name); av.style.background = avatarColor(name);
     const n = document.createElement('span'); n.className = 'rname'; n.textContent = name;
@@ -1502,7 +1527,7 @@ function renderRoster(d) {
     ul.appendChild(li);
   };
   if (d.host) add(String(d.host.name || ''), d.host.mic, 'Chủ phòng');
-  for (const p of d.list || []) add(String(p.name || ''), p.mic, peer && p.id === peer.id ? 'Bạn' : '');
+  for (const p of d.list || []) add(String(p.name || ''), p.mic, peer && p.id === peer.id ? 'Bạn' : '', p.id);
   $('rosterCount').textContent = (d.list || []).length + (d.host ? 1 : 0);
 }
 
