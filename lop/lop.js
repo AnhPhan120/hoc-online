@@ -23,6 +23,23 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c);
   return el;
 }
+// Biểu tượng nét, vẽ sẵn
+const IC = {
+  mu: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2.5 9 2.5 12 0v-5M22 10v6"/>',
+  hocsinh: '<path d="M4 20V9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M9 4a3 3 0 0 1 6 0M8 21v-6h8v6M9 10h6"/>',
+  giaovien: '<path d="M3 4h18v11H3zM8 20l4-5 4 5M7 8h6M7 11h4"/>',
+  hop: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  bt: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  hs: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4.500-6.500"/>',
+  toi: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+function ic(ten) {
+  const el = h('span', { class: 'ic', 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[ten]}</svg>`;
+  return el;
+}
+const logo = () => h('div', { class: 'logo' }, ic('mu'), 'Lớp Học P2P');
+const tacGia = () => h('p', { class: 'tacgia' }, 'Được phát triển bởi ', h('b', {}, 'Anh Phan'));
 let toastT;
 function toast(t) {
   const el = document.getElementById('toast');
@@ -55,7 +72,8 @@ function act(fn, errEl) {
 const fmt = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const so = g => String(Number(g)).replace('.', ',');
-const mau = s => `hsl(${[...s].reduce((a, c) => (a * 31 + c.codePointAt(0) * 47) % 360, 7)} 48% 42%)`;
+const MAU = ['#3b62e6', '#11807a', '#b9531c', '#bd3a70', '#7048d6', '#2b8048', '#1c76ad', '#c03d3d'];      // đều đủ đậm để đọc chữ trắng
+const mau = s => MAU[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 9973, 7) % MAU.length];
 const chuDau = s => { const w = s.trim().split(/\s+/); return ((w.length > 1 ? w[w.length - 2][0] : '') + w[w.length - 1][0]).toUpperCase(); };
 const anhHopLe = a => typeof a === 'string' && a.length <= 12000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a);
 const avatar = (s, tron, anh) => h('span', { class: 'av' + (tron ? ' r' : ''), style: 'background:' + mau(s), 'aria-hidden': 'true' },
@@ -129,15 +147,19 @@ async function xinLamGV() {
 }
 function veDangNhap(msg) {
   const err = h('p', { class: 'err', role: 'alert' }, msg || '');
-  app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'box' },
-    h('h1', {}, 'Nhóm lớp của bạn'),
-    h('p', { class: 'muted' }, 'Đăng nhập bằng tài khoản Google (Gmail).'),
-    h('button', { class: 'btn gg', id: 'dangNhap', onclick: act(() => dangNhap(false), err) }, 'Đăng nhập là học sinh'),
-    h('small', {}, 'Lần đầu vào lớp: đăng nhập xong rồi nhập mã lớp học giáo viên gửi.'),
-    h('button', { class: 'btn gv', id: 'dangNhapGV', onclick: act(() => dangNhap(true), err) }, 'Đăng nhập là giáo viên'),
-    h('small', {}, 'Lần đầu cần quản trị viên duyệt. Yêu cầu được gửi ngay sau khi bạn đăng nhập.'),
-    err,
-    h('small', {}, h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
+  const vai = (id, gv, hinh, ten, phu) => h('button', { class: 'vai', id, onclick: act(() => dangNhap(gv), err) },
+    h('span', { class: 'hinh' }, ic(hinh)), h('span', { class: 'chu' }, h('b', {}, ten), h('small', {}, phu)), ic('toi'));
+  app.replaceChildren(h('div', { class: 'cua' },
+    h('section', { class: 'gioithieu' }, logo(),
+      h('h1', {}, 'Vào lớp, họp trực tuyến và nộp bài ở cùng một chỗ'),
+      h('img', { src: 'lop/minh-hoa.svg', width: 760, height: 500, alt: 'Phòng học trực tuyến: giáo viên giảng bài trên bảng, ba học sinh theo dõi' })),
+    h('section', { class: 'vaocua' }, h('div', { class: 'trong' },
+      h('h2', {}, 'Đăng nhập'),
+      h('p', { class: 'muted' }, 'Dùng tài khoản Google (Gmail) của bạn.'),
+      vai('dangNhap', false, 'hocsinh', 'Đăng nhập là học sinh', 'Lần đầu: đăng nhập xong thì nhập mã lớp học giáo viên gửi.'),
+      vai('dangNhapGV', true, 'giaovien', 'Đăng nhập là giáo viên', 'Lần đầu cần quản trị viên duyệt, yêu cầu được gửi tự động.'),
+      err),
+      h('footer', {}, tacGia(), h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 
 /* ---------- Họ tên: học sinh nhập một lần duy nhất, ở lần đăng nhập đầu tiên ---------- */
@@ -152,6 +174,7 @@ function veDatTen() {
     st.me = await run(sb.rpc('vao_he_thong'));
     await vaoTrang();
   }, err) },
+    logo(),
     h('h1', {}, 'Họ tên của bạn'),
     h('p', { class: 'muted' }, 'Giáo viên thấy tên này khi điểm danh, họp và chấm bài.'),
     h('label', { class: 'l', for: 'hoTen', style: 'text-align:left' }, 'Họ và tên'), o,
@@ -235,12 +258,14 @@ function veNav() {
     h('span', { class: 'two' }, h('b', {}, c.name), h('small', {}, c.teacher_id === st.me.id ? 'Bạn là giáo viên' : c.teacher_name)),
     xinCua(c.id).length ? h('span', { class: 'num', title: 'Học sinh xin vào lớp' }, xinCua(c.id).length) : null,
     st.live[c.id] ? h('span', { class: 'live', title: 'Đang có cuộc họp' }, 'Họp') : null)));
+  const chon = box.querySelector('.sel'); if (chon) chon.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const so = document.getElementById('soXin'), n = st.cls ? xinCua(st.cls.id).length : 0;
   if (so) { so.textContent = n; so.classList.toggle('hidden', !n); }
 }
 function veKhung() {
   app.replaceChildren(h('div', { class: 'shell' },
     h('nav', { class: 'nav', 'aria-label': 'Nhóm lớp' },
+      logo(),
       h('div', { class: 'row' }, h('h2', {}, 'Nhóm lớp'),
         st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm')
           : h('button', { class: 'btn sm', id: 'vaoLop', onclick: () => hopVaoLop() }, '+ Vào lớp')),
@@ -249,8 +274,9 @@ function veKhung() {
       !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
       h('div', { class: 'me' }, nutAnh(),
         h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
-        h('button', { class: 'btn sm', onclick: act(dangXuat) }, 'Thoát'))),
-    h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }))));
+        h('button', { class: 'btn sm', onclick: act(dangXuat) }, 'Thoát')),
+      tacGia()),
+    h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
   veNav(); veSoYeuCau();
 }
 const noiDung = () => document.getElementById('noiDung');
@@ -266,7 +292,7 @@ function moLop(id, tab, bai) {
 async function veLop() {
   const seq = ++st.seq, root = noiDung(); if (!root) return;
   if (!st.cls) {
-    root.replaceChildren(h('div', { class: 'empty', id: 'trong' }, st.me.is_teacher
+    root.replaceChildren(h('div', { class: 'empty', id: 'trong' }, h('span', { class: 'hinh' }, ic(st.me.is_teacher ? 'giaovien' : 'hocsinh')), st.me.is_teacher
       ? 'Chưa có nhóm lớp nào. Bấm "+ Tạo nhóm" để tạo nhóm lớp đầu tiên.'
       : st.me.yeu_cau_gv === 'cho'
         ? [h('p', {}, 'Đã gửi yêu cầu làm giáo viên tới quản trị viên.'),
@@ -279,12 +305,12 @@ async function veLop() {
   const than = h('div', { id: 'than' }, h('p', { class: 'muted' }, 'Đang tải…'));
   const tabs = [['hop', 'Cuộc họp'], ['bt', 'Bài tập']].concat(laGV() ? [['hs', 'Học sinh']] : []);
   root.replaceChildren(
-    h('div', { class: 'head' }, avatar(st.cls.name), h('div', { class: 'grow' }, h('h1', {}, st.cls.name),
+    h('div', { class: 'head', style: '--mau:' + mau(st.cls.name) }, avatar(st.cls.name), h('div', { class: 'grow' }, h('h1', {}, st.cls.name),
       laGV() ? h('p', { class: 'muted malop' }, 'Mã lớp học: ', h('b', { id: 'maLopHoc' }, st.cls.code),
         h('button', { class: 'btn sm', id: 'chepMa', title: 'Sao chép mã lớp học', onclick: act(async () => { await navigator.clipboard.writeText(st.cls.code); toast('Đã sao chép mã lớp học.'); }) }, 'Sao chép'))
         : h('p', { class: 'muted' }, 'Giáo viên: ' + st.cls.teacher_name)),
       laGV() ? h('button', { class: 'btn sm', onclick: hopSuaLop }, 'Sửa nhóm') : null),
-    h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, t,
+    h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, ic(k), t,
       k === 'hs' ? h('span', { class: 'num' + (xinCua(st.cls.id).length ? '' : ' hidden'), id: 'soXin' }, xinCua(st.cls.id).length) : null))),
     than);
   try {
@@ -496,7 +522,7 @@ function theHop() {
       : h('button', { class: 'btn primary', id: 'thamGia', onclick: () => moPhong('phong/?ngay#' + m.code) }, 'Tham gia')));
   if (!laGV()) {
     const ma = h('input', { class: 'field', id: 'maPhong', maxlength: 6, pattern: '[A-Za-z0-9]{6}', required: true, title: 'Mã gồm 6 ký tự', placeholder: 'Mã phòng', 'aria-label': 'Mã phòng', style: 'width:130px' });
-    return h('div', { class: 'empty', id: 'hopTrong' }, 'Hiện không có cuộc họp. Khi giáo viên bắt đầu, nút Tham gia sẽ hiện ở đây.',
+    return h('div', { class: 'empty', id: 'hopTrong' }, h('span', { class: 'hinh' }, ic('hop')), 'Hiện không có cuộc họp. Khi giáo viên bắt đầu, nút Tham gia sẽ hiện ở đây.',
       h('form', { class: 'row', style: 'justify-content:center;margin-top:18px', onsubmit: e => { e.preventDefault(); moPhong('phong/?ngay#' + ma.value.trim().toUpperCase()); } },
         h('small', {}, 'Giáo viên gửi mã phòng?'), ma, h('button', { class: 'btn sm', type: 'submit' }, 'Vào')));
   }

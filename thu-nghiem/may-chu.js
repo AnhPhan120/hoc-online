@@ -10,7 +10,7 @@ import { taoDb, voiQuyen, TAI_KHOAN } from './csdl.js';
 const PORT = Number(process.env.PORT || 5180), GOC = fileURLToPath(new URL('..', import.meta.url));
 const URL_GOC = `http://localhost:${PORT}`;
 const db = await taoDb(), kho = new Map();
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const nguoi = id => { const u = TAI_KHOAN.find(x => x.id === id); return u && { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: { provider: 'google' }, user_metadata: { full_name: u.name } }; };
 const phien = id => { const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -111,7 +111,7 @@ http.createServer(async (req, res) => {
     if (P === '/lop/config.js') { res.writeHead(200, { ...H, 'content-type': 'text/javascript' }); return res.end(`window.LOP_CONFIG={url:${JSON.stringify(URL_GOC)},key:'khoa-thu-nghiem'};`); }
     // File tĩnh: chỉ đúng những gì trang web thật cũng công khai
     const f = decodeURIComponent(P.endsWith('/') ? P + 'index.html' : P);
-    if (!/^\/(index\.html|phong\/(index\.html|app\.js)|(chu-tri|quyen-rieng-tu)\/index\.html|lop\/[a-z]+\.(html|js|css))$/.test(f)) { res.writeHead(404); return res.end(); }
+    if (!/^\/(index\.html|phong\/(index\.html|app\.js)|(chu-tri|quyen-rieng-tu)\/index\.html|lop\/[a-z-]+\.(html|js|css|svg))$/.test(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { ...H, 'content-type': MIME[path.extname(f)] + '; charset=utf-8' }); fs.createReadStream(path.join(GOC, f)).pipe(res);
   } catch (e) { json(e.status || (e.code === '42501' ? 403 : 400), { message: e.message, code: e.code }); }
 }).listen(PORT, 'localhost', () => console.log(`Môi trường thử nghiệm: ${URL_GOC}/`));

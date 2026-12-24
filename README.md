@@ -118,3 +118,7 @@ Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùn
 | `chu-tri/` | Chuyển link chủ trì cũ về trang chính |
 | `supabase/` | Bảng, quy tắc bảo mật và lệnh đặt quản trị viên |
 | `thu-nghiem/` | Môi trường thử nghiệm trên máy |
+
+---
+
+Được phát triển bởi **Anh Phan**
