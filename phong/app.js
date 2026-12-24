@@ -397,9 +397,9 @@ const hopReady = PAGE === 'host' && new URLSearchParams(location.search).get('lo
     if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
     document.head.appendChild(el);
   });
-  await nap('../lop/config.js');
+  await nap('../lop/config.js?v=1450a3a2');
   await nap('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js', 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p');
-  await nap('../lop/hop.js');
+  await nap('../lop/hop.js?v=e54af581');
   LopHop.tenLop().then(t => { if (t) $('lobbySub').textContent = 'Cuộc họp của ' + t + ($('lobby').classList.contains('auto') ? '.' : '. Bấm Tạo phòng là học sinh trong nhóm thấy nút Tham gia.'); }).catch(() => {});
   return true;
 })() : null;
@@ -425,8 +425,7 @@ if (!navigator.mediaDevices || !window.RTCPeerConnection) {
     setTimeout(startHost);                                // chờ nạp xong phần còn lại của file
   }
 }
-$('veLop').onclick = e => { e.preventDefault(); veNhomLop(); };
-$('endBack').onclick = veNhomLop;
+$('veLop').onclick = $('endBack').onclick = e => { e.preventDefault(); veNhomLop(); };
 
 /* =========================================================
    CHỦ PHÒNG
