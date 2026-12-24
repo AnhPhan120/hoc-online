@@ -125,7 +125,8 @@ function veDangNhap(msg) {
         options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
     }, err) }, 'Đăng nhập bằng Google'),
     err,
-    h('small', {}, 'Học sinh dùng đúng Gmail đã đưa cho giáo viên.'))));
+    h('small', {}, 'Học sinh dùng đúng Gmail đã đưa cho giáo viên.'),
+    h('small', {}, h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 
 /* ---------- Khung chính ---------- */

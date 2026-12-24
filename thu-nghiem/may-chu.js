@@ -111,7 +111,7 @@ http.createServer(async (req, res) => {
     if (P === '/lop/config.js') { res.writeHead(200, { ...H, 'content-type': 'text/javascript' }); return res.end(`window.LOP_CONFIG={url:${JSON.stringify(URL_GOC)},key:'khoa-thu-nghiem'};`); }
     // File tĩnh: chỉ đúng những gì trang web thật cũng công khai
     const f = decodeURIComponent(P.endsWith('/') ? P + 'index.html' : P);
-    if (!/^\/(index\.html|phong\/(index\.html|app\.js)|chu-tri\/index\.html|lop\/[a-z]+\.(html|js|css))$/.test(f)) { res.writeHead(404); return res.end(); }
+    if (!/^\/(index\.html|phong\/(index\.html|app\.js)|(chu-tri|quyen-rieng-tu)\/index\.html|lop\/[a-z]+\.(html|js|css))$/.test(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { ...H, 'content-type': MIME[path.extname(f)] + '; charset=utf-8' }); fs.createReadStream(path.join(GOC, f)).pipe(res);
   } catch (e) { json(e.status || (e.code === '42501' ? 403 : 400), { message: e.message, code: e.code }); }
 }).listen(PORT, 'localhost', () => console.log(`Môi trường thử nghiệm: ${URL_GOC}/`));
