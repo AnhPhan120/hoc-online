@@ -1318,7 +1318,7 @@ function hostReceiveChat(p, text) {
   const now = Date.now();
   if (now - (p.lastChat || 0) < CHAT_MIN_GAP_MS) return sendTo(p, { type: 'chatNotice', text: 'Bạn gửi hơi nhanh, chờ một chút nhé.' });
   p.lastChat = now;
-  if (KT.dangChay()) return KT.hoiRieng(p, text);             // đang kiểm tra: chỉ giáo viên thấy
+  if (KT.dangChay()) return sendTo(p, { type: 'chatNotice', text: 'Đang kiểm tra, chỉ giáo viên nhắn được.' });
   hostPostChat({ role: 'student', from: p.name, pid: p.id, text });
 }
 function updateChatLockBtn() {
@@ -1376,17 +1376,18 @@ function studentShowChat(m, fromHistory) {
     toast('💬 ' + (m.from || '') + ': ' + m.text.slice(0, 120), 5000);
   }
 }
-function setChatLock(on) {
-  S.chatLocked = on;
+function setChatLock(on) { S.chatLocked = on; veKhoaChat(); }
+function veKhoaChat() {                       // chủ phòng khóa, hoặc đang kiểm tra
+  const kt = KT.moDe(), on = S.chatLocked || kt;
   $('sChatInput').disabled = on;
   $('sChatForm').querySelector('button').disabled = on;
-  $('sChatInput').placeholder = on ? '🔒 Chủ phòng đã khóa chat' : KT.moDe() ? 'Hỏi riêng giáo viên…' : 'Nhắn cho cả lớp…';
+  $('sChatInput').placeholder = kt ? 'Chỉ giáo viên nhắn được' : on ? '🔒 Chủ phòng đã khóa chat' : 'Nhắn cho cả lớp…';
   $('sChatLockNote').classList.toggle('hidden', !on);
 }
 $('sChatForm').onsubmit = e => {
   e.preventDefault();
   const t = $('sChatInput').value.trim().slice(0, CHAT_MAX_LEN);
-  if (!t || S.chatLocked || !S.conn || !S.conn.open) return;
+  if (!t || S.chatLocked || KT.moDe() || !S.conn || !S.conn.open) return;
   try { S.conn.send({ type: 'chat', text: t }); $('sChatInput').value = ''; }
   catch (err) { toast('Không gửi được tin nhắn.'); }
 };

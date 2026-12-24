@@ -2,18 +2,19 @@
 /* =========================================================
    HÌNH TRONG ĐỀ KIỂM TRA (dùng chung cho trang lớp và phòng họp)
    Hình nằm trong kho riêng "de-bai" của lớp; trong câu hỏi và đáp án chỉ ghi [[hinh:<mã lớp>/kt-<mã>.webp]] ở đầu.
-   Phần (Part 1, Part 2…) ghi trước câu hỏi: [[phan:<thứ tự>|<tên>|<file âm thanh>|<số lượt nghe>]]lời dẫn, bài đọc[[/phan]]
+   Phần (Part 1, Part 2…) ghi trước câu hỏi: [[phan:<phần thứ mấy>.<câu thứ mấy, chỉ ghi ở phần nghe>|<tên>|<file âm thanh>|<số lượt nghe>]]lời dẫn, bài đọc[[/phan]]
    ========================================================= */
 const HinhDe = (() => {
   const R = /\[\[hinh:([0-9a-f-]{36}\/kt-[0-9a-f-]{36}\.(?:webp|png))\]\]\n?/g, HAN = 4 * 3600;      // link xem hình dùng được 4 giờ, dài hơn một bài kiểm tra
-  const R_PHAN = /^\[\[phan:(\d{1,3})\|([^\]|\n]*)(?:\|([0-9a-f-]{36}\/kt-[0-9a-f-]{36}\.[a-z0-9]{2,4})\|(\d{1,2}))?\]\]([\s\S]*?)\[\[\/phan\]\]\n?/;
+  const R_PHAN = /^\[\[phan:(\d{1,3})(?:\.(\d{1,3}))?\|([^\]|\n]*)(?:\|([0-9a-f-]{36}\/kt-[0-9a-f-]{36}\.[a-z0-9]{2,4})\|(\d{1,2}))?\]\]([\s\S]*?)\[\[\/phan\]\]\n?/;
   const tach = s => {
     const hinh = []; let phan = null;
-    const chu = String(s ?? '').replace(R_PHAN, (_, so, ten, nghe, lan, dan) => { phan = { so: Number(so), ten, dan, nghe: nghe || null, lan: Number(lan) || 0 }; return ''; }).replace(R, (_, p) => { hinh.push(p); return ''; });
+    const chu = String(s ?? '').replace(R_PHAN, (_, so, stt, ten, nghe, lan, dan) => { phan = { so: Number(so), stt: stt == null ? null : Number(stt), ten, dan, nghe: nghe || null, lan: Number(lan) || 0 }; return ''; }).replace(R, (_, p) => { hinh.push(p); return ''; });
     return { chu, hinh, phan };
   };
   // so: phần thứ mấy trong đề, để máy học sinh xếp đúng thứ tự dù câu hỏi đã trộn
-  const gopPhan = p => p ? `[[phan:${p.so || 0}|${String(p.ten || '').replace(/[[\]|\n]/g, ' ').trim()}${p.nghe ? `|${p.nghe}|${p.lan || 0}` : ''}]]${String(p.dan || '').replace(/\[\[\/?phan[^\]]*\]\]/g, '').trim()}[[/phan]]\n` : '';
+  // stt: phần nghe không xáo câu, vì câu hỏi đi theo thứ tự của bài nghe
+  const gopPhan = p => p ? `[[phan:${p.so || 0}${p.stt == null ? '' : '.' + p.stt}|${String(p.ten || '').replace(/[[\]|\n]/g, ' ').trim()}${p.nghe ? `|${p.nghe}|${p.lan || 0}` : ''}]]${String(p.dan || '').replace(/\[\[\/?phan[^\]]*\]\]/g, '').trim()}[[/phan]]\n` : '';
   const gop = (hinh, chu, phan) => gopPhan(phan) + hinh.map(p => `[[hinh:${p}]]\n`).join('') + chu;
   const cua = cau => [...new Set(cau.flatMap(c => [c.hoi, ...(c.da || [])].flatMap(s => { const t = tach(s); return t.phan?.nghe ? [...t.hinh, t.phan.nghe] : t.hinh; })))];       // mọi hình và âm thanh của một đề
   const kho = new Map(); let hang = null;                                   // gom các hình cần xem vào một lần hỏi máy chủ
@@ -41,6 +42,7 @@ const HinhDe = (() => {
   // Xếp câu thành từng tab theo tên phần. Trong một tab, các nhóm câu dùng chung bài đọc thì bài đọc chỉ hiện một lần
   function chiaTab(cau) {
     const nhom = new Map(); for (const c of cau) { const { phan } = tach(c.hoi), k = khoaPhan(c.hoi); if (!nhom.has(k)) nhom.set(k, { phan: phan || { so: 999, ten: '', dan: '' }, cau: [] }); nhom.get(k).cau.push(c); }
+    for (const n of nhom.values()) n.cau = n.cau.map(c => [tach(c.hoi).phan?.stt, c]).sort((a, b) => a[0] == null || b[0] == null ? 0 : a[0] - b[0]).map(x => x[1]);
     const tab = [];
     for (const n of [...nhom.values()].sort((a, b) => a.phan.so - b.phan.so)) {
       let t = tab.at(-1); if (!t || !n.phan.ten || t.ten !== n.phan.ten) tab.push(t = { ten: n.phan.ten, khung: [], cau: [] });

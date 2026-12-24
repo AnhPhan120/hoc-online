@@ -253,7 +253,9 @@ await q(lan, 'select kt_bat_dau($1)', [ex]);
 const ex2 = await taoDe(lan, lopKT.id);
 check(/chưa thu/.test(await loi(lan, 'select kt_bat_dau($1)', [ex2])), 'Đang kiểm tra thì không mở thêm bài thứ hai');
 check(await n(lan, `update exams set title='Đổi' where id=$1`, [ex]) === 0, 'Đã bắt đầu thì không sửa đề được nữa');
-const vao = async (uid, e = ex) => (await q(uid, 'select kt_vao($1) j', [e]))[0].j;
+const maCua = async e => (await q(lan, 'select kt_ma($1) j', [e]))[0].j.ma, nhapMa = async (uid, e, m) => (await q(uid, 'select kt_mo_de($1,$2) j', [e, m]))[0].j;
+check(/mã mở đề/.test(await loi(an, 'select kt_vao($1)', [ex])), 'Chưa nhập mã thì không lấy được đề');
+const vao = async (uid, e = ex) => { if (!(await nhapMa(uid, e, await maCua(e))).ok) throw new Error('mã sai'); return (await q(uid, 'select kt_vao($1) j', [e]))[0].j; };
 const vAn = await vao(an), chuoi = JSON.stringify(vAn);
 check(vAn.cau.length === 3 && !/dung/.test(chuoi) && vAn.cau.every(c => c.tra_loi === null), 'Đề gửi cho học sinh KHÔNG có đáp án đúng');
 check(JSON.stringify((await vao(an)).cau) === JSON.stringify(vAn.cau), 'Vào lại: giữ nguyên thứ tự câu và đáp án');
@@ -315,8 +317,9 @@ const thayFile = async uid => (await q(uid, `select name from storage.objects wh
 check(await thayFile(an) === '' && (await thayFile(lan)).split(',').length === 3, 'Chưa bắt đầu bài: học sinh chưa thấy file nghe, giáo viên thấy');
 check(/không dành cho bạn/.test(await nghe(an, AM)), 'Chưa bắt đầu bài thì không nghe được');
 await q(lan, 'select kt_bat_dau($1)', [ex3]);
-check(await thayFile(an) === [AM, AM0].join() && await thayFile(chi) === '', 'Bắt đầu rồi: học sinh mở được đúng file của bài, người ngoài lớp thì không');
+check(await thayFile(an) === '', 'Bài đã mở nhưng chưa nhập mã: vẫn chưa thấy file nghe');
 check(/chưa vào làm/.test(await nghe(an, AM)), 'Chưa vào làm bài thì chưa tính lượt nghe'); await vao(an, ex3); await vao(binh, ex3);
+check(await thayFile(an) === [AM, AM0].join() && await thayFile(chi) === '', 'Vào làm rồi: học sinh mở được đúng file của bài, người ngoài lớp thì không');
 check(await nghe(an, AM) === 'ok' && await nghe(an, AM) === 'ok' && /hết số lượt/.test(await nghe(an, AM)), 'Giáo viên cho 2 lượt: lượt thứ 3 bị máy chủ chặn');
 check(JSON.stringify([await xemNghe(an, AM), await xemNghe(binh, AM), await xemNghe(an, AM0)].map(x => [x.da, x.toi_da])) === '[[2,2],[0,2],[0,0]]', 'Lượt nghe riêng từng em, riêng từng phần, hỏi thì không mất lượt');
 for (let i = 0; i < 4; i++) await nghe(an, AM0); check((await xemNghe(an, AM0)).da === 4, 'Đặt 0 là nghe không giới hạn');
@@ -325,6 +328,27 @@ check(/không dành cho bạn/.test(await nghe(chi, AM)) && await nghe(null, AM)
 await chan('Học sinh tự sửa số lượt nghe', an, `update exam_attempts set plays = '{}' where exam_id = $1`, [ex3]);
 await q(binh, 'select kt_nop($1)', [ex3]); check(/đã nộp/.test(await nghe(binh, AM)), 'Nộp bài rồi thì không nghe thêm được');
 await q(lan, 'select kt_thu_bai($1)', [ex3]); check(/đã đóng/.test(await nghe(an, AM0)), 'Thu bài rồi thì không nghe thêm được');
+
+// ---- Hẹn giờ và mã mở đề ----
+const ex4 = await taoDe(lan, lopKT.id), sap = async uid => q(uid, 'select * from kt_sap_toi($1)', [lopKT.id]), tuanSau = new Date(Date.now() + 7 * 864e5).toISOString();
+check((await sap(an)).length === 0 && await n(lan, 'update exams set mo_luc=$2 where id=$1', [ex4, tuanSau]) === 1, 'Giáo viên hẹn được giờ mở trước 1 tuần');
+const l1s = await sap(an); check(l1s.length === 1 && l1s[0].so_cau === 3 && !/1\+1|Vì sao|dung|ma_goc/.test(JSON.stringify(l1s)) && !(await sap(chi)).length, 'Học sinh trong lớp thấy lịch, không thấy đề; người ngoài lớp không thấy');
+check(await n(an, 'update exams set mo_luc=now() where id=$1', [ex4]).catch(() => 0) === 0 && await n(minh, 'update exams set mo_luc=now() where id=$1', [ex4]).catch(() => 0) === 0, 'Học sinh, giáo viên khác không đổi được giờ');
+await chan('Giáo viên tự đặt mã gốc', lan, 'update exams set ma_goc = gen_random_uuid() where id=$1', [ex4]);
+check(await n(lan, 'update exams set mo_luc=$2, minutes=20 where id=$1', [ex4, new Date(Date.now() + 864e5).toISOString()]) === 1, 'Chưa mở thì sửa lại giờ được');
+check(/không dành cho bạn/.test(await loi(an, 'select kt_mo_de($1,$2)', [ex4, '000000'])) && /đã đóng/.test(await loi(lan, 'select kt_ma($1)', [ex4])), 'Đề chưa mở: chưa có mã, không nhập được mã');
+await q(lan, 'select kt_bat_dau($1)', [ex4]); check(!(await sap(an)).length, 'Đề mở rồi thì không còn trong lịch');
+check(await n(lan, 'update exams set mo_luc=now() where id=$1', [ex4]) === 0, 'Đề mở rồi thì không đổi giờ hẹn nữa');
+for (const [t, u] of [['Học sinh', an], ['Giáo viên khác', minh]]) check(/không có quyền/.test(await loi(u, 'select kt_ma($1)', [ex4])), t + ' không xem được mã');
+await chan('Chưa đăng nhập mà xem mã', null, 'select kt_ma($1)', [ex4]); await chan('Học sinh đọc bảng nhập mã', an, 'select * from private.kt_thu_ma'); await chan('Học sinh tự tính mã', an, `select private.kt_ma_luot(gen_random_uuid(), 1)`);
+const mk = (await q(lan, 'select kt_ma($1) j', [ex4]))[0].j, luot = (await db.query('select floor(extract(epoch from now())/120)::bigint l, ma_goc g from public.exams where id=$1', [ex4])).rows[0];
+const maLuot = async l => (await db.query('select private.kt_ma_luot($1,$2) m', [luot.g, l])).rows[0].m, dayMa = await Promise.all([0, 1, 2, 3, 4].map(i => maLuot(Number(luot.l) + i)));
+check(/^\d{6}$/.test(mk.ma) && mk.con > 0 && mk.con <= 120 && new Set(dayMa).size === 5 && dayMa.includes(mk.ma), 'Mã 6 số, mỗi 2 phút một mã khác', [mk, dayMa]);
+check(!(await nhapMa(an, ex4, dayMa[4])).ok && !(await nhapMa(an, ex4, null)).ok && /mã mở đề/.test(await loi(an, 'select kt_vao($1)', [ex4])), 'Mã của lượt khác, mã trống: không vào được');
+for (let i = 0; i < 4; i++) await nhapMa(binh, ex4, dayMa[4]); const lanSau = await nhapMa(binh, ex4, dayMa[4]); const khoaMa = await nhapMa(binh, ex4, await maCua(ex4)); check(!lanSau.ok && !khoaMa.ok && /Chờ giáo viên/.test(khoaMa.loi), 'Sai 5 lần: phải chờ mã mới, có mã đúng cũng chưa vào được', khoaMa);
+await db.query('update private.kt_thu_ma set luot = luot - 1 where exam_id=$1 and student_id=$2', [ex4, binh]); check((await vao(binh, ex4)).cau.length === 3, 'Sang mã mới thì nhập lại được');
+check((await vao(an, ex4)).cau.length === 3 && (await q(an, 'select kt_vao($1) j', [ex4]))[0].j.cau.length === 3, 'Đúng mã thì vào được, vào lại không cần mã');
+await q(lan, 'select kt_thu_bai($1)', [ex4]); check(/đã đóng/.test(await loi(an, 'select kt_mo_de($1,$2)', [ex4, mk.ma])), 'Thu bài rồi thì mã hết tác dụng');
 
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

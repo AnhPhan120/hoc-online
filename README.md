@@ -73,7 +73,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh**, xem phần dưới. Đề có nhiều phần hoặc có phần nghe thì xem **Chia phần và phần nghe**.
 2. Tới giờ, mở cuộc họp, bấm nút vàng **Kiểm tra** ở thanh dưới, rồi bấm **Bắt đầu** ở đề cần dùng. Đề hiện ngay trên máy các em trong phòng.
 3. Trong lúc làm, cột bên phải cho biết ai đã nộp và ai cần xem lại. Bấm **+ 5 phút** để thêm giờ cho cả lớp, hoặc **Thu bài ngay**. Hết giờ thì bài tự nộp.
-4. Trong giờ kiểm tra, tin nhắn của học sinh chỉ mình bạn thấy. Tin của bạn thì cả lớp thấy.
+4. Trong giờ kiểm tra chỉ bạn nhắn được để thông báo cho cả lớp. Em nào cần hỏi thì bật mic.
 5. Thu bài xong, trắc nghiệm đã được chấm sẵn. Vào lại tab **Kiểm tra**, mở bài đó, bấm **Chấm** ở từng em để chấm tự luận, rồi bấm **Công bố điểm**. Trước lúc đó học sinh chưa thấy điểm.
 
 **Soạn tay:** mỗi câu hỏi và mỗi đáp án có nút **Ảnh** và nút **Công thức**.
@@ -91,9 +91,19 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 - Ảnh: chọn được nhiều ảnh một lần. Bảng có hình và số thứ tự ở từng ô thì mỗi ô thành một câu tự luận. Ảnh cần chụp thẳng và rõ; chữ đọc từ ảnh dễ sai dấu nên phải đọc lại từng câu.
 - File Word cũ (.doc) thì mở bằng Word rồi lưu lại dạng .docx.
 
+**Hẹn giờ mở đề**
+- Trong trang soạn đề, chọn ngày giờ ở ô **Giờ mở đề**, đặt trước bao lâu cũng được, và nhập số phút làm bài. Học sinh thấy lịch ở tab **Kiểm tra**, không thấy đề.
+- Bạn mở phòng họp trước giờ hẹn, tới giờ đề tự mở. Nếu bạn vào phòng sau giờ hẹn thì bấm **Bắt đầu**.
+- Đề chưa mở thì sửa lại giờ được: mở đề, đổi giờ rồi bấm **Lưu đề**.
+
+**Mã mở đề**
+- Khi đề mở, tab **Kiểm tra** trong phòng họp hiện mã 6 số, chỉ bạn thấy và tự đổi mỗi 2 phút. Đọc mã cho học sinh để các em nhập rồi vào làm.
+- Em đã vào làm mà lỡ tải lại trang thì không cần nhập mã nữa.
+- Đang chia sẻ cả màn hình thì mã cũng hiện trên đó.
+
 **Chia phần và phần nghe**
 - Mỗi phần (Part 1, Part 2…) có một khung ghi tên phần, lời dẫn hoặc bài đọc. Đề tải từ file thì máy tạo sẵn khung. Tự soạn thì bấm **+ Phần mới**. Các khung cùng tên nằm chung một tab trên máy học sinh.
-- Phần nghe: trong khung của phần đó, bấm **Tải âm thanh lên**, chọn file MP3, M4A, WAV, OGG hoặc AAC (tối đa 20 MB), rồi chọn **Mỗi học sinh được nghe** mấy lần.
+- Phần nghe: trong khung của phần đó, bấm **Tải âm thanh lên**, chọn file MP3, M4A, WAV, OGG hoặc AAC (tối đa 20 MB), rồi chọn **Mỗi học sinh được nghe** mấy lần. Câu hỏi của phần nghe luôn giữ đúng thứ tự trong đề, kể cả khi bạn bật trộn câu.
 - Mỗi em tự bấm nghe trên máy mình và có số lượt riêng. Tải lại trang hay đổi sang máy khác thì số lượt vẫn tính tiếp.
 
 **Giám sát khi kiểm tra** (bật hoặc tắt lúc soạn đề). Máy của học sinh tự phân tích camera và chỉ gửi cảnh báo cho bạn, không gửi hay lưu thêm hình nào. Bạn được báo khi một em:
@@ -121,7 +131,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 4. Chấm xong, điểm và nhận xét hiện ngay trong bài đó. Chỉ bạn và giáo viên xem được bài của bạn.
 
 **Làm bài kiểm tra**
-1. Vào phòng họp như bình thường. Khi giáo viên bắt đầu, đề tự hiện ra. Bấm **Làm bài**.
+1. Vào phòng họp như bình thường. Khi đề mở, nhập mã 6 số giáo viên cấp rồi bấm **Làm bài**.
 2. Đề có nhiều phần thì mỗi phần là một tab ở phía trên. Trả lời từng câu, bài tự lưu. Câu chưa chắc thì bấm **Xem lại sau**, ô số của câu đó có chấm cam.
 3. Phần nghe: đeo tai nghe rồi bấm **Nghe**. Số lượt còn lại hiện ngay cạnh nút. Bấm **Tạm dừng** rồi **Nghe tiếp** không mất thêm lượt.
 4. Làm xong, ở câu hoặc phần cuối bấm **Nộp bài**. Hết giờ mà chưa bấm thì bài tự nộp.

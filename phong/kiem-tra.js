@@ -44,7 +44,7 @@ const KT = (() => {
   /* =========================================================
      GIÁO VIÊN
      ========================================================= */
-  const G = { sb: null, lop: null, de: [], chay: null, xong: null, bang: [], canh: [], daBaoToc: new Set(), nguoi: new Map(), nhip: null, bangLuc: 0, dangThu: null, stt: 0 };
+  const G = { sb: null, lop: null, de: [], chay: null, xong: null, bang: [], canh: [], daBaoToc: new Set(), nguoi: new Map(), nhip: null, bangLuc: 0, dangThu: null, stt: 0, ma: null, coMa: null, tu: 0, coHen: null, henLuc: 0, dangHen: false, boHen: new Set(), nhacHen: new Set() };
   const dangChay = () => !!G.chay;
   const conLai = () => G.chay.het - (Date.now() + G.chay.lech);
   const rpc = (ten, p) => run(G.sb.rpc(ten, p));
@@ -55,34 +55,70 @@ const KT = (() => {
     try { await taiDe(); } catch (e) { return console.warn('Chưa dùng được phần kiểm tra:', e); }        // database chưa có phần kiểm tra → ẩn nút
     $('hKt').classList.remove('hidden'); $('tabKt').classList.remove('hidden');
     const dang = G.de.find(e => e.started_at && !e.closed_at && new Date(e.ends_at) > Date.now() - 5000);   // lỡ thoát phòng giữa giờ → mở lại là theo dõi tiếp
-    if (dang) { const g = await rpc('kt_them_gio', { p_exam: dang.id, p_phut: 0 }).catch(() => null); batDauTheoDoi(dang, g || { het_luc: dang.ends_at, bay_gio: new Date() }); moTab(); }
+    if (dang) { const g = await rpc('kt_them_gio', { p_exam: dang.id, p_phut: 0 }).catch(() => null); batDauTheoDoi(dang, g || { het_luc: dang.ends_at, bay_gio: new Date() }).catch(e => console.warn(e)); moTab(); }
     else if (new URLSearchParams(location.search).has('kt')) moTab();
-    vePane();
+    G.tu = Date.now(); setInterval(() => nhipHen().catch(e => console.warn(e)), 1000); vePane();
   }
+  /* Đề hẹn giờ: tới giờ mà phòng đang mở thì tự bắt đầu. Mở phòng sau giờ hẹn thì giáo viên tự bấm, vì lúc đó chưa có em nào trong phòng */
+  async function docHen() {                                               // giờ hẹn có thể vừa sửa ở tab khác
+    G.henLuc = Date.now(); const ds = await run(G.sb.from('exams').select('id,mo_luc').eq('class_id', G.lop).is('started_at', null)), gon = x => x.map(e => e.id + (e.mo_luc ? +new Date(e.mo_luc) : '')).sort().join();
+    if (gon(ds) !== gon(G.de.filter(e => !e.started_at))) { await taiDe(); vePane(); }
+  }
+  async function nhipHen() {
+    if (!G.coHen || G.dangHen) return;
+    G.dangHen = true;
+    try {
+      if (!G.chay && Date.now() - G.henLuc > 20000) await docHen();
+      vePane();
+      const nay = Date.now(), khoa = e => e.id + e.mo_luc, cho1 = G.de.filter(e => !e.started_at && e.mo_luc && !G.boHen.has(khoa(e)) && +new Date(e.mo_luc) > G.tu);
+      for (const e of cho1) { const con = new Date(e.mo_luc) - nay; if (con > 0 && con <= 300000 && !G.nhacHen.has(khoa(e))) { G.nhacHen.add(khoa(e)); toast(`${e.title}: đề tự mở lúc ${gio(e.mo_luc)}.`, 6000); } }
+      const e = cho1.find(e => new Date(e.mo_luc) <= nay); if (!e) return;
+      if (G.chay || G.dangThu) { G.boHen.add(khoa(e)); return toast(`Đã tới giờ mở ${e.title}, nhưng lớp đang làm bài khác. Thu bài xong bạn bấm Bắt đầu.`, 10000); }
+      const cu = khoa(e); await docHen(); const x = G.de.find(x => khoa(x) === cu && !x.started_at); if (!x) return;      // giờ vừa đổi, hoặc đề vừa xóa
+      try { await batDauTheoDoi(x, await rpc('kt_bat_dau', { p_exam: x.id })); moTab(); toast(`Tới giờ hẹn, đã mở đề ${x.title}.`, 6000); }
+      catch (err) { if (!matMang(err)) { G.boHen.add(cu); toast(`Chưa tự mở được đề ${x.title}: ${loi(err)}`, 10000); } }       // mất mạng thì giây sau thử lại
+    } finally { G.dangHen = false; }
+  }
+  /* Mã mở đề: máy chủ tạo, đổi mỗi 2 phút. Chỉ hiện ở máy giáo viên */
+  async function layMa() {
+    if (G.coMa === false || G.dangLayMa || !G.chay) return;
+    const e = G.chay; G.dangLayMa = true;
+    try { const k = await rpc('kt_ma', { p_exam: e.id }); if (G.chay === e) { G.ma = { chu: k.ma, het: Date.now() + k.con * 1000 }; G.coMa = true; } }
+    catch (err) { if (err.code === 'PGRST202') G.coMa = false; else { console.warn('Chưa lấy được mã:', err); G.ma = { chu: G.ma ? G.ma.chu : '', het: Date.now() + 3000 }; } }
+    finally { G.dangLayMa = false; }
+    veMa();
+  }
+  const veMa = () => { const o = $('ktMa'); if (!o || !G.ma) return; o.textContent = G.ma.chu.replace(/(\d{3})(\d{3})/, '$1 $2') || '…'; const s = Math.max(0, Math.ceil((G.ma.het - Date.now()) / 1000)); $('ktMaCon').textContent = `Đổi mã sau ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   async function taiDe() {
-    G.de = await run(G.sb.from('exams').select('id,title,minutes,monitor,questions,started_at,ends_at,closed_at').eq('class_id', G.lop).order('created_at', { ascending: false }));
+    const doc = cot => run(G.sb.from('exams').select('id,title,minutes,monitor,questions,started_at,ends_at,closed_at' + cot).eq('class_id', G.lop).order('created_at', { ascending: false }));
+    if (G.coHen !== false) try { G.de = await doc(',mo_luc'); G.coHen = true; return; } catch (e) { if (e.code !== '42703' && !/mo_luc/.test(e.message || '')) throw e; G.coHen = false; }      // database chưa có phần hẹn giờ
+    G.de = await doc('');
   }
   function moTab() { if (chatPanelHidden()) $('hChatToggle').click(); setSideTab('kt'); }
   function mayMoi() { taiDe().then(vePane).catch(e => console.warn(e)); }                                  // vừa soạn đề ở tab khác thì thấy ngay
 
-  function batDauTheoDoi(e, g) {
+  async function batDauTheoDoi(e, g) {
     G.chay = { id: e.id, ten: e.title, phut: e.minutes, gs: e.monitor, cau: e.questions, het: new Date(g.het_luc).getTime(), lech: new Date(g.bay_gio).getTime() - Date.now() };
     G.xong = null; G.canh = []; G.nguoi.clear(); G.bang = []; G.daBaoToc.clear();
+    G.ma = null; const chay = G.chay; await layMa(); if (G.chay !== chay) return;
     broadcast(tinMo()); broadcast({ type: 'mute' });
     $('hChatInput').placeholder = 'Nhắn cho cả lớp, ai cũng thấy…';
     clearInterval(G.nhip); G.nhip = setInterval(nhip, 500); G.bangLuc = 0; nhip(); vePane(); veTatCaO();
   }
-  const tinMo = () => ({ type: 'kt', v: 'mo', id: G.chay.id, lop: G.lop, ten: G.chay.ten, so: G.chay.cau.length, gs: G.chay.gs, con: conLai() });
+  const tinMo = () => ({ type: 'kt', v: 'mo', id: G.chay.id, lop: G.lop, ten: G.chay.ten, so: G.chay.cau.length, gs: G.chay.gs, ma: !!G.coMa, con: conLai() });
+  const henChu = e => { const t = new Date(e.mo_luc), so2 = n => String(n).padStart(2, '0'); return `${so2(t.getHours())}:${so2(t.getMinutes())} ${so2(t.getDate())}/${so2(t.getMonth() + 1)}`; };
+  const henTT = e => !e.mo_luc ? '' : new Date(e.mo_luc) <= Date.now() ? `Đã qua giờ hẹn ${henChu(e)}, bấm Bắt đầu để mở.` : `Tự mở lúc ${henChu(e)}`;
   function hoiBatDau(e) {
     const n = H.participants.size;
-    hoi('Bắt đầu kiểm tra', `${e.title}: ${e.questions.length} câu, ${e.minutes} phút. Đề hiện ngay trên màn hình của ${n} học sinh đang trong phòng. Em vào sau vẫn làm được nhưng hết giờ cùng cả lớp.`, 'Bắt đầu tính giờ', async () => {
-      batDauTheoDoi(e, await rpc('kt_bat_dau', { p_exam: e.id }));
+    hoi('Bắt đầu kiểm tra', (e.mo_luc && new Date(e.mo_luc) > Date.now() ? `Đề này hẹn mở lúc ${henChu(e)}, bấm Bắt đầu là mở luôn bây giờ. ` : '') + `${e.title}: ${e.questions.length} câu, ${e.minutes} phút. Đề hiện ngay trên màn hình của ${n} học sinh đang trong phòng. Em vào sau vẫn làm được nhưng hết giờ cùng cả lớp.`, 'Bắt đầu tính giờ', async () => {
+      await batDauTheoDoi(e, await rpc('kt_bat_dau', { p_exam: e.id }));
     });
   }
   function nhip() {
     if (!G.chay) return;
     const con = conLai(); veGio(con);
     const o = $('ktConLai'); if (o) o.textContent = demNguoc(con);
+    if (G.coMa !== false && (!G.ma || Date.now() >= G.ma.het)) layMa(); veMa();
     for (const o of document.querySelectorAll('.kt-dadi')) { const c = G.canh.find(c => c.stt === Number(o.dataset.stt)); if (c && c.dang) o.textContent = 'Đã rời ' + daDi(c); }
     if (con < -6000) return thuBai(true);
     if (Date.now() - G.bangLuc > 8000) { G.bangLuc = Date.now(); taiBang(); }
@@ -154,13 +190,6 @@ const KT = (() => {
   const conNoiKhac = id => { const x = G.nguoi.get(id); return !!x && [...G.nguoi].some(([k, y]) => k !== id && y.ticket === x.ticket && H.participants.has(k)); };      // em đó đang có mặt bằng kết nối khác
   function hostRoi(p) { if (G.nguoi.has(p.id)) { if (!conNoiKhac(p.id)) them(p.id, 'roi'); G.nguoi.delete(p.id); } }
 
-  // Trong giờ kiểm tra, tin của học sinh chỉ mình giáo viên (và em đó) thấy
-  function hoiRieng(p, text) {
-    const m = { role: 'student', from: p.name + ' (hỏi riêng)', pid: p.id, text, ts: Date.now() };
-    renderChatMsg('hChatLog', m, 'host'); sendTo(p, { type: 'chat', msg: { ...m, from: p.name } });
-    if (chatPanelHidden() || H.sideTab !== 'chat') { H.unread++; updateChatToggle(); toast(`${p.name} hỏi riêng: ${text.slice(0, 120)}`, 6000); }
-  }
-
   function veO(p) {
     if (!p.tile) return;
     const x = G.chay && G.nguoi.get(p.id), nghi = !!x && G.canh.some(c => c.ai === aiCua(p.id));
@@ -186,11 +215,12 @@ const KT = (() => {
     const nCanh = G.chay ? G.canh.length : 0;
     for (const id of ['ktSo', 'hKtSo']) { $(id).textContent = nCanh; $(id).classList.toggle('hidden', !nCanh); }
     const lam = G.bang.filter(x => x.started_at), nop = lam.filter(x => x.submitted_at).length, tong = Math.max(G.bang.length, 1), chua = G.de.filter(e => !e.started_at);
-    const khoa = JSON.stringify([G.chay && G.chay.id, G.xong, !!G.dangThu, G.canh.map(c => [c.stt, chuCanh(c), c.luc, tenCua(c.ai)]), lam.length, nop, tong, chua.map(e => [e.id, e.title, e.minutes, e.questions.length])]);
+    const khoa = JSON.stringify([G.chay && G.chay.id, G.xong, !!G.dangThu, G.canh.map(c => [c.stt, chuCanh(c), c.luc, tenCua(c.ai)]), lam.length, nop, tong, chua.map(e => [e.id, e.title, e.minutes, e.questions.length, henTT(e)]), G.coMa, !!G.ma]);
     if (khoa === khoaPane) return; khoaPane = khoa;
-    const soan = h('a', { class: 'btn sm', href: `../#${G.lop}/kt`, target: '_blank' }, 'Soạn đề ở tab mới');
+    const soan = h('a', { class: 'btn sm', href: `../#${G.lop}/kt`, target: '_blank' }, 'Soạn đề, sửa giờ ở tab mới');
     $('ktPane').replaceChildren(...(G.chay ? [
       h('p', { class: 'kt-mo' }, G.chay.ten), h('div', { class: 'kt-dem', id: 'ktConLai', role: 'timer' }, demNguoc(conLai())),
+      G.coMa && h('div', { class: 'kt-ma' }, h('span', { class: 'kt-mo' }, 'Mã mở đề, chỉ bạn thấy'), h('b', { id: 'ktMa' }, '…'), h('span', { class: 'kt-mo', id: 'ktMaCon' }, '')),
       h('p', { id: 'ktDaNop' }, `Đã nộp ${nop}/${tong} em` + (lam.length < G.bang.length ? `, ${G.bang.length - lam.length} em chưa vào làm` : '')), h('div', { class: 'kt-thanh' }, h('i', { style: `width:${nop / tong * 100}%` })),
       h('div', { class: 'kt-row' }, h('button', { class: 'btn sm', id: 'ktThem5', onclick: bam(async () => {
         const g = await rpc('kt_them_gio', { p_exam: G.chay.id, p_phut: 5 }); G.chay.het = new Date(g.het_luc).getTime(); G.chay.lech = new Date(g.bay_gio).getTime() - Date.now();
@@ -203,7 +233,7 @@ const KT = (() => {
     ] : [
       G.xong && h('div', { class: 'kt-the', id: 'ktXong' }, h('b', {}, 'Đã thu bài: ' + G.xong.ten), h('p', { class: 'kt-mo' }, 'Trắc nghiệm đã chấm xong. Bạn có thể họp tiếp, rồi chấm tự luận và công bố điểm ở tab Kiểm tra của lớp.'),
         h('a', { class: 'btn sm', href: `../#${G.lop}/kt/${G.xong.id}`, target: '_blank' }, 'Chấm bài ở tab mới')),
-      h('h3', {}, 'Đề chưa mở'), ...(chua.length ? chua.map(e => h('div', { class: 'kt-the', 'data-de': e.id }, h('b', {}, e.title), h('p', { class: 'kt-mo' }, `${e.questions.length} câu, ${e.minutes} phút` + (e.monitor ? ', có giám sát' : '')),
+      h('h3', {}, 'Đề chưa mở'), ...(chua.length ? chua.map(e => h('div', { class: 'kt-the', 'data-de': e.id }, h('b', {}, e.title), h('p', { class: 'kt-mo' }, `${e.questions.length} câu, ${e.minutes} phút` + (e.monitor ? ', có giám sát' : '')), e.mo_luc && h('p', { class: 'kt-hen' }, henTT(e)),
         h('button', { class: 'btn primary sm', onclick: () => hoiBatDau(e) }, 'Bắt đầu'))) : [h('p', { class: 'kt-mo' }, 'Chưa có đề nào sẵn sàng.')]), soan]).filter(Boolean));
   }
   function thuBai(hetGio) {
@@ -237,7 +267,7 @@ const KT = (() => {
     $('selfBox').classList.toggle('kt-minh', on); $('selfView').play().catch(() => {}); if (!on) $('remoteVideo').play().catch(() => {});
     if (on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
-  function datChat() { if (!S.chatLocked) $('sChatInput').placeholder = T.mo ? 'Hỏi riêng giáo viên…' : 'Nhắn cho cả lớp…'; }
+  const datChat = () => veKhoaChat();
   async function noi() {
     if (T.sb) return T.sb;
     await napSupabase();
@@ -249,13 +279,15 @@ const KT = (() => {
     const con = Number(d.con);
     if (d.v === 'mo') {
       if (T.mo && T.mo.id === d.id) return;
-      Object.assign(T, { mo: { id: String(d.id), lop: String(d.lop), ten: String(d.ten || ''), so: Number(d.so) || 0, gs: !!d.gs }, dang: false, xong: false, het: Date.now() + con, lech: 0, nhac: 0, hoiLuc: 0 });
+      Object.assign(T, { mo: { id: String(d.id), lop: String(d.lop), ten: String(d.ten || ''), so: Number(d.so) || 0, gs: !!d.gs, ma: !!d.ma, daVao: false }, dang: false, xong: false, het: Date.now() + con, lech: 0, nhac: 0, hoiLuc: 0 });
       T.cho.clear(); T.dau.clear(); T.cau = [];
       clearInterval(T.nhip); T.nhip = setInterval(nhipT, 500);
       hienKhung(true); veChao(); datChat(); toggleBgPanel(false);
       if (matchMedia('(max-width:800px)').matches && !sChatHidden()) $('sChatToggle').click();
-      renderChatMsg('sChatLog', { role: 'system', text: 'Đang kiểm tra: tin bạn gửi chỉ giáo viên thấy.' });
-      noi().catch(e => console.warn(e)); return;
+      renderChatMsg('sChatLog', { role: 'system', text: 'Đang kiểm tra: chỉ giáo viên nhắn được. Cần hỏi thì bạn bật mic.' });
+      const mo = T.mo;                                                     // em vào lại giữa giờ thì không cần nhập mã lần nữa
+      noi().then(sb => mo.ma && run(sb.rpc('kt_cua_toi', { p_class: mo.lop }))).then(ds => { if (ds && T.mo === mo && ds.some(x => x.id === mo.id && x.vao_luc)) { mo.daVao = true; if ($('ktNhapMa')) veChao(); } }).catch(e => console.warn(e));
+      return;
     }
     if (!T.mo) return;
     if (d.v === 'gio' && con > 0) { T.het = Date.now() + con; T.lech = 0; T.nhac = 0; toast('Giáo viên thêm 5 phút.'); nhipT(); }
@@ -263,16 +295,22 @@ const KT = (() => {
     else if (d.v === 'thu') { await ketThuc('Giáo viên đã thu bài'); dongDe(); }
   }
   function veChao(loiChu) {
-    const vao = h('button', { class: 'btn primary block', id: 'ktLamBai', onclick: bam(vaoLam) }, 'Làm bài');
+    const vao = h('button', { class: 'btn primary block', id: 'ktLamBai', onclick: bam(vaoLam) }, T.mo.daVao ? 'Làm tiếp' : 'Làm bài');
+    const o = T.mo.ma && !T.mo.daVao && h('input', { class: 'field', id: 'ktNhapMa', inputmode: 'numeric', autocomplete: 'off', maxlength: 7, placeholder: '6 số', onkeydown: e => { if (e.key === 'Enter') vao.click(); } });
     $('ktLam').replaceChildren(h('div', { class: 'kt-giua' }, h('div', { class: 'card', id: 'ktChao' }, h('h2', {}, T.mo.ten), h('p', { class: 'sub' }, `${T.mo.so} câu, còn `, h('b', { id: 'ktChaoGio' }, demNguoc(conT())), '. Đồng hồ đang chạy.'),
-      T.mo.gs && h('p', { class: 'kt-dong', id: 'ktBaoGS' }, 'Bài kiểm tra này có giám sát qua camera.'), loiChu && h('p', { class: 'kt-loi', role: 'alert' }, loiChu), vao)));
-    vao.focus();
+      T.mo.gs && h('p', { class: 'kt-dong', id: 'ktBaoGS' }, 'Bài kiểm tra này có giám sát qua camera.'), o && h('label', { class: 'kt-nhapma' }, h('b', {}, 'Mã mở đề'), h('span', { class: 'kt-mo' }, 'Giáo viên cấp mã, mỗi mã dùng được 2 phút.'), o),
+      loiChu && h('p', { class: 'kt-loi', role: 'alert' }, loiChu), vao)));
+    (o || vao).focus();
   }
   async function vaoLam() {
     try {
       const sb = await noi(), { data } = await sb.auth.getSession();
       if (!data.session) return veChao('Bạn chưa đăng nhập. Hãy rời phòng, đăng nhập Gmail ở trang lớp rồi vào lại phòng họp.');
-      const k = await run(sb.rpc('kt_vao', { p_exam: T.mo.id }));
+      if (T.mo.ma && !T.mo.daVao) {
+        const ma = $('ktNhapMa').value.replace(/\D/g, ''); if (ma.length !== 6) return veChao('Nhập mã 6 số giáo viên cấp.');
+        const m = await run(sb.rpc('kt_mo_de', { p_exam: T.mo.id, p_ma: ma })); if (!m.ok) return veChao(m.loi);
+      }
+      const k = await run(sb.rpc('kt_vao', { p_exam: T.mo.id })); T.mo.daVao = true;
       if (k.nop_luc) { T.xong = true; return veXong('Bạn đã nộp bài này', k.nop_luc); }
       HinhDe.cua(k.cau).filter(p => /\.(?:webp|png)$/.test(p)).forEach(p => HinhDe.link(sb, p).then(u => { new Image().src = u; }, () => {}));      // tải sẵn hình để chuyển câu là thấy ngay
       T.cau = k.cau; T.het = new Date(k.het_luc).getTime(); T.lech = new Date(k.bay_gio).getTime() - Date.now(); T.dang = true; T.ticket = k.ticket; T.mo.gs = k.giam_sat;
@@ -283,7 +321,7 @@ const KT = (() => {
       gui({ v: 'toi', ticket: T.ticket }); gui({ v: 'tien', n: daLam() }); baoBu();
       if (T.mo.gs) GS.bat();
       veDe();
-    } catch (e) { console.warn(e); veChao(loi(e)); }
+    } catch (e) { console.warn(e); if (/mã mở đề/.test(e.message || '')) T.mo.ma = true; veChao(loi(e)); }
   }
   function tinhXem() {                                                    // số giây từng câu hiện trên màn hình, chỉ tính lúc tab hiện
     const dang = T.tab ? T.tab[T.t].cau : [T.cau[T.o]], t = Date.now(); if (!T.dang || !dang[0]) return;
@@ -551,5 +589,5 @@ const KT = (() => {
   $('hKt').onclick = () => { if (H.sideTab === 'kt' && !chatPanelHidden()) return $('hChatToggle').click(); moTab(); };
   $('tabKt').onclick = () => setSideTab('kt');
   window.addEventListener('focus', () => { if (state.role === 'host' && G.sb && !G.chay) mayMoi(); });
-  return { hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, hoiRieng, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, hoi, luuHet, thoi, G, T, GS };
+  return { hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, hoi, luuHet, thoi, G, T, GS };
 })();

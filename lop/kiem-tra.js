@@ -16,8 +16,11 @@ const ktMoi = loai => ({ id: ktMa(), loai, hoi: '', diem: 1, ...(loai === 'tn' ?
 async function ktCoSan() {
   if (st.coKT == null) try { await run(sb.from('exams').select('id').limit(1)); st.coKT = true; }
   catch (e) { if (!/Failed to fetch|NetworkError|Load failed/i.test(e.message)) st.coKT = false; }
+  if (st.coKT && st.coHen == null) try { await run(sb.from('exams').select('mo_luc').limit(1)); st.coHen = true; }      // database chưa có phần hẹn giờ → ẩn ô chọn giờ
+  catch (e) { if (!/Failed to fetch|NetworkError|Load failed/i.test(e.message)) st.coHen = false; }
 }
 function ktNhan(e) {
+  if (!e.started_at && e.mo_luc) return new Date(e.mo_luc) > Date.now() ? h('span', { class: 'chip b' }, 'Hẹn mở ' + fmt(e.mo_luc)) : h('span', { class: 'chip a' }, 'Quá giờ hẹn');
   if (!e.started_at) return h('span', { class: 'chip' }, 'Chưa mở');
   if (ktMo(e)) return h('span', { class: 'chip b' }, 'Đang làm');
   return e.published_at ? h('span', { class: 'chip g' }, 'Đã công bố điểm') : h('span', { class: 'chip a' }, 'Đang chấm');
@@ -31,7 +34,7 @@ const ktVe = () => h('button', { class: 'btn sm', id: 'ktVe', style: 'margin-bot
 
 /* ---------- Giáo viên ---------- */
 async function ktDanhSach() {
-  const ds = await run(sb.from('exams').select('id,title,minutes,questions,started_at,ends_at,closed_at,published_at').eq('class_id', st.cls.id).order('created_at', { ascending: false }));
+  const ds = await run(sb.from('exams').select('id,title,minutes,questions,started_at,ends_at,closed_at,published_at' + (st.coHen ? ',mo_luc' : '')).eq('class_id', st.cls.id).order('created_at', { ascending: false }));
   return [h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'ktThem', onclick: () => moLop(st.cls.id, 'kt', 'moi') }, '+ Soạn đề')),
     ...ds.map(e => h('button', { class: 'item', 'data-kt': e.id, onclick: () => moLop(st.cls.id, 'kt', e.id) },
       h('span', { class: 'two' }, h('b', {}, e.title), h('small', {}, `${e.questions.length} câu, ${e.minutes} phút, ${so(ktTong(e.questions))} điểm` + (e.started_at ? ', làm lúc ' + fmt(e.started_at) : ''))), ktNhan(e))),
@@ -52,7 +55,7 @@ const ktNutXoa = e => h('button', { type: 'button', class: 'btn danger', id: 'kt
 
 // Trong lúc soạn, hình tách riêng khỏi chữ: hinh = [{ path } hoặc { blob, url }], hinhDa = hình của từng đáp án
 // Phần nghe: đề ghi "twice" thì đặt sẵn 2 lượt
-const ktLaNghe = p => /\blisten(?:ing)?\b|(?<!\p{L})(?:phần|bài|câu)?\s*nghe(?!\p{L})/iu.test(p.ten + '\n' + p.dan.slice(0, 300)), ktLanNghe = p => /\bonce\b|(?:một|1)\s*lần/iu.test(p.dan) ? 1 : /three times|(?:ba|3)\s*lần/iu.test(p.dan) ? 3 : 2;
+const ktLaNghe = p => /\blisten(?:ing)?\b|(?<!\p{L})(?:phần|bài|câu)?\s*nghe(?!\p{L})/iu.test(p.ten + '\n' + p.dan.split('\n')[0].slice(0, 300)), ktLanNghe = p => /\bonce\b|(?:một|1)\s*lần/iu.test(p.dan) ? 1 : /three times|(?:ba|3)\s*lần/iu.test(p.dan) ? 3 : 2;
 const KT_AM = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', webm: 'audio/webm' };
 // Các câu liền nhau có cùng tên phần và lời dẫn thì dùng chung một khung: sửa một lần, đổi cho cả nhóm
 const ktChungPhan = ds => { ds.forEach((c, i) => { const p = c.phan, t = ds[i - 1]?.phan; if (p && !p.ten && !p.dan && !p.nghe) c.phan = null; else if (p && t && p !== t && p.ten === t.ten && p.dan === t.dan && (p.nghe || null) === (t.nghe || null)) c.phan = t; }); return ds; };
@@ -139,6 +142,7 @@ function ktSoanDe(e) {
     const coDan = c => !!(c.phan?.dan.trim() || c.phan?.nghe || c.phan?.amMoi), sai = cau.findIndex(c => (!c.hoi && !c.hinh?.length && !coDan(c)) || (c.da && (c.dung == null || c.da.some((x, k) => !x && !c.hinhDa?.[k]))) || !(c.diem > 0 && c.diem <= 100)), phut = Number(d.minutes);
     if (!d.title.trim()) throw new Error('Nhập tên bài kiểm tra.');
     if (!Number.isInteger(phut) || phut < 1 || phut > 180) throw new Error('Thời gian làm bài từ 1 đến 180 phút.');
+    if (st.coHen && d.mo_luc && new Date(d.mo_luc) <= Date.now()) { oHen.scrollIntoView({ block: 'center' }); throw new Error('Giờ mở đề đã qua. Chọn giờ khác, hoặc bấm Bỏ hẹn giờ.'); }
     if (!cau.length) throw new Error('Đề cần ít nhất 1 câu.');
     if (cau.length > 100) throw new Error(`Đề có ${cau.length} câu, tối đa là 100 câu.`);
     const toiCau = i => dsCau.querySelector(`[data-cau="${cau[i].id}"]`).scrollIntoView({ block: 'center' });
@@ -148,8 +152,8 @@ function ktSoanDe(e) {
     const boHinh = await ktTaiHinh(lop, [...cau.flatMap(c => [...(c.hinh || []), ...(c.hinhDa || []).filter(Boolean)]), ...am]);
     // Đánh số thứ tự các phần. Đề có chia phần thì câu nào cũng thuộc một phần, để máy học sinh xếp đúng tab
     let soPhan = -1, phanTruoc; const coPhan = cau.some(c => c.phan && (c.phan.ten.trim() || coDan(c)));
-    const ghiPhan = c => { if (!coPhan) return null; if (soPhan < 0 || c.phan !== phanTruoc) { soPhan++; phanTruoc = c.phan; } return { ten: '', dan: '', ...c.phan, so: soPhan, nghe: c.phan?.amMoi?.path || c.phan?.nghe || null, lan: c.phan?.lan ?? 2 }; };
-    const dl = { title: d.title.trim(), minutes: phut, shuffle: d.shuffle, monitor: d.monitor, questions: cau.map(({ hinh, hinhDa, phan, ...c }) => ({ ...c, hoi: HinhDe.gop((hinh || []).map(g => g.path), c.hoi, ghiPhan({ phan })), ...(c.da ? { da: c.da.map((x, k) => HinhDe.gop(hinhDa?.[k] ? [hinhDa[k].path] : [], x)) } : {}) })) };
+    const ghiPhan = (c, i) => { if (!coPhan) return null; if (soPhan < 0 || c.phan !== phanTruoc) { soPhan++; phanTruoc = c.phan; } const p = { ten: '', dan: '', ...c.phan }; return { ...p, so: soPhan, stt: p.nghe || p.amMoi || ktLaNghe(p) ? i : null, nghe: c.phan?.amMoi?.path || c.phan?.nghe || null, lan: c.phan?.lan ?? 2 }; };
+    const dl = { title: d.title.trim(), minutes: phut, shuffle: d.shuffle, monitor: d.monitor, ...(st.coHen ? { mo_luc: d.mo_luc || null } : {}), questions: cau.map(({ hinh, hinhDa, phan, ...c }, i) => ({ ...c, hoi: HinhDe.gop((hinh || []).map(g => g.path), c.hoi, ghiPhan({ phan }, i)), ...(c.da ? { da: c.da.map((x, k) => HinhDe.gop(hinhDa?.[k] ? [hinhDa[k].path] : [], x)) } : {}) })) };
     try {
     if (e.id) { if (!(await run(sb.from('exams').update(dl).eq('id', e.id).select('id'))).length) throw new Error('Bài đã bắt đầu nên không sửa đề được nữa.'); }
     else e.id = (await run(sb.from('exams').insert({ class_id: lop, ...dl }).select('id')))[0].id;
@@ -191,13 +195,20 @@ function ktSoanDe(e) {
     } catch (x) { console.warn(x); viet(/Failed to fetch|NetworkError|Load failed|dynamically imported/i.test(x.message) ? 'Không tải được phần đọc file. Kiểm tra Internet rồi thử lại.' : x.message, 'err'); }
     finally { nutFile.disabled = false; }
   } });
+  // Hẹn giờ mở: sửa được tới khi đề mở
+  const oHen = h('input', { class: 'field', id: 'ktMoLuc', type: 'datetime-local', style: 'width:auto', value: d.mo_luc ? sangLocal(d.mo_luc) : '', oninput: ev => { d.mo_luc = ev.target.value ? new Date(ev.target.value).toISOString() : null; doi(); veHen(); } });
+  const nutBoHen = h('button', { type: 'button', class: 'btn sm', id: 'ktBoHen', onclick: () => { oHen.value = ''; d.mo_luc = null; doi(); veHen(); } }, 'Bỏ hẹn giờ'), henChu = h('p', { class: 'muted', id: 'ktHenChu', style: 'margin-top:6px' });
+  const veHen = () => { const t = d.mo_luc && new Date(d.mo_luc), phut = Number(d.minutes) || 0; nutBoHen.classList.toggle('hidden', !t);
+    henChu.textContent = !t ? 'Để trống thì bạn tự bấm Bắt đầu trong phòng họp.' : t <= Date.now() ? 'Giờ này đã qua, bạn chọn giờ khác.' : `Đề tự mở lúc ${fmt(t)} và hết giờ lúc ${ktGio(+t + phut * 60000)}. Bạn cần mở phòng họp trước giờ đó.`; };
+  veHen();
   ve();
   return [ktVe(), h('form', { id: 'ktSoan', onsubmit: act(async () => { await luu(); toast('Đã lưu đề.'); await moLop(lop, 'kt'); }, err) },
     h('div', { class: 'card' }, h('label', { class: 'l', for: 'ktTen', style: 'margin-top:0' }, 'Tên bài kiểm tra'),
       h('input', { class: 'field', id: 'ktTen', maxlength: 150, value: d.title, placeholder: 'VD: Kiểm tra 15 phút chương 1', oninput: ev => { d.title = ev.target.value; doi(); } }),
       h('label', { class: 'l', for: 'ktPhut' }, 'Thời gian làm bài (phút)'),
-      h('input', { class: 'field nho', id: 'ktPhut', type: 'number', min: 1, max: 180, value: d.minutes, oninput: ev => { d.minutes = ev.target.value; doi(); } }),
-      h('div', { style: 'margin-top:12px' }, tuy('shuffle', 'Trộn thứ tự câu hỏi và đáp án', 'Mỗi em nhận một thứ tự khác nhau.'),
+      h('input', { class: 'field nho', id: 'ktPhut', type: 'number', min: 1, max: 180, value: d.minutes, oninput: ev => { d.minutes = ev.target.value; doi(); veHen(); } }),
+      st.coHen ? [h('label', { class: 'l', for: 'ktMoLuc' }, 'Giờ mở đề'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, oHen, nutBoHen), henChu] : null,
+      h('div', { style: 'margin-top:12px' }, tuy('shuffle', 'Trộn thứ tự câu hỏi và đáp án', 'Mỗi em nhận một thứ tự khác nhau. Riêng phần nghe giữ nguyên thứ tự câu hỏi.'),
         tuy('monitor', 'Giám sát khi làm bài', 'Báo về máy bạn khi học sinh rời tab, không có ai hoặc có nhiều người trước camera, quay mặt đi hoặc hay nhìn xuống, có thể đang cầm điện thoại, làm bài quá nhanh.'))),
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', {}, 'Có sẵn đề?'), h('p', { class: 'muted' }, 'Nhận file Word, PDF hoặc ảnh (JPG, PNG). Máy tự tách câu hỏi, bạn xem lại trước khi lưu.')), nutFile, oFile), baoFile),
     dsCau,
@@ -268,8 +279,11 @@ function ktHopCham(e, x) {
 
 /* ---------- Học sinh ---------- */
 async function ktCuaToi() {
-  const ds = await run(sb.rpc('kt_cua_toi', { p_class: st.cls.id })), hopMo = st.live[st.cls.id];
-  return ds.length ? ds.map(e => {
+  const [ds, sap] = await Promise.all([run(sb.rpc('kt_cua_toi', { p_class: st.cls.id })), st.coHen ? run(sb.rpc('kt_sap_toi', { p_class: st.cls.id })).catch(() => []) : []]), hopMo = st.live[st.cls.id];
+  const lich = sap.map(e => h('div', { class: 'item', 'data-hen': e.id }, h('span', { class: 'two' }, h('b', {}, e.title), h('small', {}, `${e.so_cau} câu, ${e.minutes} phút. Vào phòng họp trước giờ mở.`)),
+    h('span', { class: 'chip b' }, new Date(e.mo_luc) > new Date(e.bay_gio) ? 'Mở lúc ' + fmt(e.mo_luc) : 'Chờ giáo viên mở')));
+  return ds.length || lich.length ? [...ds.filter(e => e.dang_mo), ...lich, ...ds.filter(e => !e.dang_mo)].map(e => {
+    if (e instanceof Node) return e;
     if (e.dang_mo) return h('div', { class: 'card on', 'data-kt': e.id }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', {}, e.title),
       h('p', { class: 'muted' }, e.nop_luc ? 'Bạn đã nộp lúc ' + ktGio(e.nop_luc)
         : (e.vao_luc ? `Đã trả lời ${e.so_lam}/${e.so_cau} câu, ` : `${e.so_cau} câu, `) + `còn ${Math.max(1, Math.ceil((new Date(e.het_luc) - new Date(e.bay_gio)) / 60000))} phút.`)),

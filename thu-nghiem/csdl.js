@@ -3,7 +3,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
 
-const SCHEMA = new URL('../supabase/schema.sql', import.meta.url);
+const SCHEMA = new URL(process.env.SCHEMA || '../supabase/schema.sql', import.meta.url);
 export const TAI_KHOAN = [
   { id: '00000000-0000-4000-8000-0000000000ad', email: 'quan.tri@gmail.com', name: 'Quản Trị', qt: true },
   { id: '00000000-0000-4000-8000-000000000001', email: 'co.lan@gmail.com', name: 'Cô Lan', gv: true },

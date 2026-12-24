@@ -104,3 +104,9 @@
 }
 @media(max-width:800px){.kt-tab{flex-wrap:nowrap;overflow:auto hidden;padding:8px 10px 0}.kt-tab button{max-width:200px;padding:8px 10px}.kt-nghe{flex-wrap:wrap}}
 .kt-dadi{display:block;margin-top:4px;color:#ffc94d;font-variant-numeric:tabular-nums}
+.kt-ma{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px;border-radius:12px;border:1px solid #ffc94d;background:rgba(255,201,77,.08)}
+.kt-ma b{font-size:32px;line-height:1.15;letter-spacing:3px;font-variant-numeric:tabular-nums;color:#ffd98a}
+.kt-hen{font-size:14px;color:#ffd98a}
+.kt-nhapma{display:flex;flex-direction:column;gap:4px;margin:14px 0;text-align:left}
+#ktNhapMa{margin-top:6px;font-size:24px;letter-spacing:6px;text-align:center;font-variant-numeric:tabular-nums}
+#ktNhapMa::placeholder{font-size:16px;letter-spacing:0}

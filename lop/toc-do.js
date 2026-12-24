@@ -14,7 +14,7 @@ function tocDoLamBai(cau, bai) {                       // bai: [{ student_id, ti
       return g < Math.max(2, c.tu / 8) || (ban.length >= 4 && g < giua(ban) / 4 && g < Math.max(3, c.tu / 4));
     });
     if (nhanh.length) nghi.push({ loai: 'nhanh', cau: nhanh.map(c => c.so), chu: 'Làm quá nhanh: ' + nhanh.slice(0, 6).map(c => `câu ${c.so} (${giay(b, c) < 1 ? 'chưa tới 1' : giay(b, c)} giây)`).join(', ') + (nhanh.length > 6 ? ` và ${nhanh.length - 6} câu khác` : '') });
-    const luc = tn.filter(c => (b.times || {})[c.id] && !/^\[\[phan:\d+\|[^\]|]*\|/.test(c.hoi)).map(c => ({ so: c.so, t: new Date(b.times[c.id].t).getTime() })).sort((x, y) => x.t - y.t), k = Math.min(5, tn.length);
+    const luc = tn.filter(c => (b.times || {})[c.id] && !/^\[\[phan:[\d.]+\|[^\]|]*\|/.test(c.hoi)).map(c => ({ so: c.so, t: new Date(b.times[c.id].t).getTime() })).sort((x, y) => x.t - y.t), k = Math.min(5, tn.length);
     if (k >= 3) {
       let tot = null;                                  // chuỗi dài nhất mà mọi đoạn k câu liền nhau đều quá ngắn
       for (let i = 0, dau = -1; i + k <= luc.length; i++) {
