@@ -350,6 +350,7 @@
     .features{display:none}
   }
 </style>
+<link rel="stylesheet" href="kiem-tra.css?v=27f01705">
 </head>
 <body>
 
@@ -411,6 +412,7 @@
       <span class="pill"><i data-icon="clock"></i><b id="hostTimer">00:00</b></span>
     </div>
     <div class="bar-r">
+      <span id="hKtGio" class="pill kt-gio hidden"><i data-icon="clock"></i>Kiểm tra <b></b></span>
       <span id="hostRec" class="pill live hidden">REC <b id="hostRecTime">00:00</b></span>
       <span id="hostLive" class="pill live hidden">Đang chia sẻ</span>
       <span class="pill"><i data-icon="users"></i><b id="hostCount">0</b> học viên</span>
@@ -432,7 +434,9 @@
       <div class="side-tabs">
         <button id="tabChat" class="stab sel"><i data-icon="chat"></i>Trò chuyện <span id="tabUnread" class="count red hidden">0</span></button>
         <button id="tabPeople" class="stab"><i data-icon="users"></i>Người tham gia <span id="peopleCount" class="count">0</span></button>
+        <button id="tabKt" class="stab hidden"><i data-icon="exam"></i>Kiểm tra <span id="ktSo" class="count red hidden">0</span></button>
       </div>
+      <div id="ktPane" class="kt-pane hidden"></div>
       <div id="peoplePane" class="people hidden">
         <div class="sec-h"><h3>Học viên trong phòng</h3>
           <button id="peopleMuteAll" class="btn sm" title="Tắt mic tất cả học viên"><i data-icon="muteAll"></i>Tắt mic tất cả</button></div>
@@ -457,6 +461,7 @@
     <button id="hShare" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
     <button id="hRec" class="ctl" title="Ghi hình buổi học"><span class="ic"></span><span class="lbl"></span></button>
     <div class="sep"></div>
+    <button id="hKt" class="ctl kt hidden" title="Kiểm tra"><span class="ic"><i data-icon="exam"></i><span id="hKtSo" class="badge hidden">0</span></span><span class="lbl">Kiểm tra</span></button>
     <button id="hMuteAll" class="ctl"><span class="ic"><i data-icon="muteAll"></i></span><span class="lbl">Tắt mic cả lớp</span></button>
     <button id="hChatToggle" class="ctl on"><span class="ic"><i data-icon="chat"></i><span id="hUnread" class="badge hidden">0</span></span><span class="lbl">Ẩn chat</span></button>
     <div class="sep"></div>
@@ -473,11 +478,13 @@
       <span class="pill"><i data-icon="clock"></i><b id="stuTimer">00:00</b></span>
     </div>
     <div class="bar-r">
+      <span id="sKtGio" class="pill kt-gio hidden"><i data-icon="clock"></i>Còn lại <b></b></span>
       <span id="stuRec" class="pill live hidden" title="Chủ phòng đang ghi hình buổi học">Đang ghi hình</span>
       <span class="pill">Chủ phòng: <b id="stuHostName">…</b></span>
     </div>
   </header>
   <main class="room-main">
+    <section id="ktLam" class="kt-lam hidden" aria-label="Bài kiểm tra"></section>
     <div class="stage" id="stuStage">
       <video id="remoteVideo" class="main" autoplay playsinline></video>
       <div id="stuStageLabel" class="stage-label hidden"></div>
@@ -563,6 +570,8 @@
 </div>
 
 <div id="toast"></div>
-<script src="app.js?v=854d5911"></script>
+<script src="../lop/toc-do.js?v=9de1fc7d"></script>
+<script src="app.js?v=494cf737"></script>
+<script src="kiem-tra.js?v=298e25f4"></script>
 </body>
 </html>

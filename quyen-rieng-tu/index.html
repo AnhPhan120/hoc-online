@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="../lop/bieu-tuong.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../lop/lop.css?v=6261fcc0">
+<link rel="stylesheet" href="../lop/lop.css?v=6aba6fdc">
 <style>
   .cs{max-width:720px;margin:0 auto;padding:40px 24px 72px;font-size:15.5px;line-height:1.7}
   .cs h1{font-size:27px;line-height:1.3;margin:20px 0 6px}
@@ -23,7 +23,7 @@
   <p class="muted">Học Online (Lớp Học P2P) · Cập nhật ngày 24/12/2026</p>
 
   <h2>Trang web này làm gì</h2>
-  <p>Học Online giúp giáo viên quản lý nhóm lớp, mở buổi học trực tuyến, giao bài và chấm bài. Người dùng đăng nhập bằng tài khoản Google.</p>
+  <p>Học Online giúp giáo viên quản lý nhóm lớp, mở buổi học trực tuyến, giao bài, chấm bài và kiểm tra. Người dùng đăng nhập bằng tài khoản Google.</p>
 
   <h2>Thông tin được lưu</h2>
   <ul>
@@ -33,24 +33,34 @@
     <li><b>Yêu cầu làm giáo viên:</b> tên, email và thời gian gửi, để quản trị viên xem xét.</li>
     <li><b>Lớp học:</b> nhóm lớp bạn tham gia, yêu cầu vào lớp bằng mã (tên và email), email học sinh do giáo viên thêm vào, tên và thời gian các buổi học.</li>
     <li><b>Bài tập:</b> đề bài, bài nộp, file đính kèm, điểm và nhận xét.</li>
+    <li><b>Bài kiểm tra:</b> đề, câu trả lời, thời điểm trả lời từng câu, điểm, nhận xét, và các cảnh báo khi bài có giám sát (loại cảnh báo và giờ, không có hình).</li>
   </ul>
 
   <h2>Thông tin dùng để làm gì</h2>
-  <p>Chỉ để đăng nhập, cho bạn vào đúng lớp, nộp bài và chấm bài. Dữ liệu không được bán và không dùng để quảng cáo.</p>
+  <p>Chỉ để đăng nhập, cho bạn vào đúng lớp, nộp bài, làm bài kiểm tra và chấm bài. Dữ liệu không được bán và không dùng để quảng cáo.</p>
 
   <h2>Ai xem được</h2>
   <ul>
     <li>Học sinh chỉ xem được bài nộp, điểm và nhận xét của chính mình.</li>
-    <li>Giáo viên xem được danh sách học sinh và bài nộp trong lớp do mình tạo.</li>
+    <li>Giáo viên xem được danh sách học sinh, bài nộp, bài kiểm tra và cảnh báo trong lớp do mình tạo.</li>
     <li>Người quản trị trang web có quyền quản lý cơ sở dữ liệu để vận hành và xử lý sự cố.</li>
   </ul>
 
   <h2>Hình ảnh, âm thanh và trò chuyện trong buổi học</h2>
   <p>Camera, micro, màn hình chia sẻ và tin nhắn được truyền giữa máy của những người trong phòng, trang web không lưu lại. Người chủ trì có thể ghi hình buổi học; bản ghi được lưu trên máy của người đó.</p>
 
+  <h2>Giám sát khi làm bài kiểm tra</h2>
+  <p>Giáo viên có thể bật giám sát cho một bài kiểm tra. Khi đó trang ghi "Bài kiểm tra này có giám sát qua camera" trước lúc học sinh bắt đầu làm.</p>
+  <ul>
+    <li><b>Xem xét những gì:</b> số khuôn mặt trước camera, hướng đầu, có thể có điện thoại trong khung hình, camera tắt, rời trang làm bài, tốc độ trả lời và việc dán đoạn văn dài.</li>
+    <li><b>Chạy ở đâu:</b> hình camera được phân tích ngay trên máy học sinh và không lưu lại. Chỉ cảnh báo bằng chữ được gửi cho giáo viên của lớp. Trang không nhận diện danh tính qua khuôn mặt.</li>
+    <li><b>Khi nào:</b> chỉ từ lúc bấm Làm bài tới lúc nộp bài.</li>
+    <li><b>Dùng để làm gì:</b> cảnh báo có thể sai và không tự trừ điểm. Giáo viên là người xem lại và quyết định. Học sinh có thể hỏi giáo viên để biết cảnh báo về mình.</li>
+  </ul>
+
   <h2>Dịch vụ bên ngoài</h2>
   <ul>
-    <li><b>Google:</b> đăng nhập, phông chữ và mô hình làm phông nền camera.</li>
+    <li><b>Google:</b> đăng nhập, phông chữ và mô hình phân tích hình camera chạy trên máy bạn (phông nền, giám sát kiểm tra).</li>
     <li><b>Supabase:</b> lưu tài khoản, dữ liệu lớp học và file bài tập, máy chủ đặt tại Tokyo, Nhật Bản.</li>
     <li><b>PeerJS:</b> giúp các máy trong phòng tìm thấy nhau để kết nối.</li>
     <li><b>GitHub Pages, jsDelivr, unpkg:</b> phân phối trang web và thư viện.</li>

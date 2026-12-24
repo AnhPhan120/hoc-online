@@ -29,6 +29,7 @@ const IC = {
   hocsinh: '<path d="M4 20V9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M9 4a3 3 0 0 1 6 0M8 21v-6h8v6M9 10h6"/>',
   giaovien: '<path d="M3 4h18v11H3zM8 20l4-5 4 5M7 8h6M7 11h4"/>',
   hop: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  kt: '<path d="M9 3h6v4H9zM15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3M9 14l2 2 4-4"/>',
   bt: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   hs: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4.500-6.500"/>',
   toi: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -282,9 +283,11 @@ function veKhung() {
 const noiDung = () => document.getElementById('noiDung');
 
 function moLop(id, tab, bai) {
+  if (st.ktDo && !confirm('Đề đang soạn chưa lưu. Bỏ các thay đổi?')) return;
+  st.ktDo = false;
   st.cls = st.classes.find(c => c.id === id) || null;
   st.tab = tab || 'hop'; st.bai = bai || null;
-  if (st.tab === 'hs' && !laGV()) st.tab = 'hop';
+  if ((st.tab === 'hs' && !laGV()) || (st.tab === 'kt' && !st.coKT)) st.tab = 'hop', st.bai = null;
   history.replaceState(null, '', location.pathname + (st.cls ? `#${st.cls.id}/${st.tab}${st.bai ? '/' + st.bai : ''}` : ''));
   veNav();
   return veLop();
@@ -303,7 +306,7 @@ async function veLop() {
     return;
   }
   const than = h('div', { id: 'than' }, h('p', { class: 'muted' }, 'Đang tải…'));
-  const tabs = [['hop', 'Cuộc họp'], ['bt', 'Bài tập']].concat(laGV() ? [['hs', 'Học sinh']] : []);
+  const tabs = [['hop', 'Cuộc họp'], ['bt', 'Bài tập']].concat(st.coKT ? [['kt', 'Kiểm tra']] : [], laGV() ? [['hs', 'Học sinh']] : []);
   root.replaceChildren(
     h('div', { class: 'head', style: '--mau:' + mau(st.cls.name) }, avatar(st.cls.name), h('div', { class: 'grow' }, h('h1', {}, st.cls.name),
       laGV() ? h('p', { class: 'muted malop' }, 'Mã lớp học: ', h('b', { id: 'maLopHoc' }, st.cls.code),
@@ -314,13 +317,15 @@ async function veLop() {
       k === 'hs' ? h('span', { class: 'num' + (xinCua(st.cls.id).length ? '' : ' hidden'), id: 'soXin' }, xinCua(st.cls.id).length) : null))),
     than);
   try {
-    const el = await (st.bai ? veBai() : st.tab === 'bt' ? veDsBai() : st.tab === 'hs' ? veHocSinh() : veHop());
+    const el = await veTab();
     if (seq === st.seq) than.replaceChildren(...[el].flat(Infinity).filter(Boolean));     // người dùng chưa chuyển sang trang khác
   } catch (e) {
     console.warn(e);
     if (seq === st.seq) than.replaceChildren(h('p', { class: 'err' }, loi(e)), h('button', { class: 'btn sm', onclick: veLop }, 'Thử lại'));
   }
 }
+
+const veTab = () => st.tab === 'kt' ? veKiemTra() : st.bai ? veBai() : st.tab === 'bt' ? veDsBai() : st.tab === 'hs' ? veHocSinh() : veHop();
 
 /* ---------- Vào lớp bằng mã lớp học ---------- */
 const xinCua = lop => st.xin.filter(x => x.class_id === lop);
@@ -390,7 +395,7 @@ function hopSuaLop() {
   }, err) }, h('label', { class: 'l', for: 'tenLop' }, 'Tên nhóm lớp'), ten, err,
     h('div', { class: 'foot' },
       h('button', { type: 'button', class: 'btn danger', style: 'margin-right:auto', onclick: act(async () => {
-        if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài nộp và điểm của nhóm sẽ mất, không khôi phục được.`)) return;
+        if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài kiểm tra, bài nộp và điểm của nhóm sẽ mất, không khôi phục được.`)) return;
         const bai = await run(sb.from('assignments').select('id,files').eq('class_id', c.id));
         await xoaFileBai(bai);
         await run(sb.from('classes').delete().eq('id', c.id));
@@ -694,13 +699,13 @@ async function capNhat() {
       if (st.tab === 'hop' && !((document.getElementById('tenHop') || {}).value && !st.live[con.id])) return veLop();
     }
     // Danh sách bài tập và bảng bài nộp cập nhật luôn; trang đang gõ bài làm thì không đụng tới
-    if (st.tab === 'bt' && st.cls && (!st.bai || laGV())) await veLopLang();
+    if ((st.tab === 'bt' || (st.tab === 'kt' && !st.ktSoan)) && st.cls && (!st.bai || laGV())) await veLopLang();
   } catch (e) { console.warn('Chưa cập nhật được:', e); }
 }
 async function veLopLang() {
   const seq = st.seq, than = document.getElementById('than');
-  const el = await (st.bai ? veBai() : veDsBai());
-  if (seq === st.seq && than && !document.querySelector('dialog')) than.replaceChildren(...el.flat(Infinity));
+  const el = await veTab();
+  if (seq === st.seq && than && !document.querySelector('dialog')) than.replaceChildren(...[el].flat(Infinity).filter(Boolean));
 }
 setInterval(capNhat, 10000);
 // Yêu cầu làm giáo viên: kiểm tra cả khi quản trị viên đang ở tab khác để còn hiện thông báo
@@ -713,7 +718,7 @@ async function vaoTrang() {
   veKhung();
   if (st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e));
   const [lop, tab, bai] = location.hash.slice(1).split('/');
-  await taiLop();
+  await Promise.all([taiLop(), ktCoSan()]);
   await moLop((st.classes.find(c => c.id === lop) || st.classes[0] || {}).id, st.classes.some(c => c.id === lop) ? tab : 'hop', st.classes.some(c => c.id === lop) ? bai : null);
 }
 (async () => {

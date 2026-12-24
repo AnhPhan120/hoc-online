@@ -228,5 +228,82 @@ await chan('Giáo viên không dạy An xem ảnh của An', minh, 'select avata
 check((await toi(binh)).anh === null, 'Đổi ảnh không ảnh hưởng người khác');
 check(await datAnh(an, '') === 'ok' && (await toi(an)).anh === null, 'Xóa được ảnh');
 
+// ---- Bài kiểm tra ----
+for (const u of TAI_KHOAN.filter(u => u.gv)) await db.query('insert into private.teachers (email_key, email) values (private.email_key($1), $1) on conflict do nothing', [u.email]);   // các phần trên đã thử thu hồi quyền
+const loi = async (uid, sql, p) => { try { await q(uid, sql, p); return 'ok'; } catch (e) { return 'LỖI ' + e.message; } };
+const DE = [{ id: 'cau1', loai: 'tn', hoi: '1+1=?', da: ['Một', 'Hai', 'Ba', 'Bốn'], dung: 1, diem: 2 }, { id: 'cau2', loai: 'tn', hoi: '2+2=?', da: ['Bốn', 'Năm'], dung: 0, diem: 3 },
+  { id: 'cau3', loai: 'tl', hoi: 'Vì sao?', diem: 5 }];
+const taoDe = (uid, lop, de = DE) => q(uid, `insert into exams (class_id,title,minutes,questions) values ($1,'Kiểm tra 1',15,$2) returning id`, [lop, JSON.stringify(de)]).then(r => r[0].id);
+const [lopKT] = await q(lan, `insert into classes (name) values ('Lớp kiểm tra') returning *`);
+await q(lan, `insert into class_members (class_id,email) values ($1,'an.nguyen@gmail.com'),($1,'binh.tran@gmail.com')`, [lopKT.id]);
+const ex = await taoDe(lan, lopKT.id);
+check(!!ex, 'Giáo viên soạn được đề');
+let deSai = 0;
+for (const c of [[], [{ ...DE[0], dung: 4 }], [{ ...DE[0], da: ['Một'] }], [DE[0], DE[0]], [{ ...DE[0], diem: -1 }], [{ ...DE[0], hoi: ' ' }], [{ ...DE[0], da: ['A', ''] }], [{ ...DE[2], id: '<b>x' }]])
+  deSai += /^LỖI (Đề|Câu|Điểm)/.test(await loi(lan, `insert into exams (class_id,title,questions) values ($1,'x',$2)`, [lopKT.id, JSON.stringify(c)]));
+check(deSai === 8, 'Đề thiếu đáp án, trùng câu, điểm âm, câu trống: đều bị từ chối');
+await chan('Học sinh tự tạo đề', an, `insert into exams (class_id,title,questions) values ($1,'x',$2)`, [lopKT.id, JSON.stringify(DE)]);
+await chan('Giáo viên khác tạo đề vào lớp của cô Lan', minh, `insert into exams (class_id,title,questions) values ($1,'x',$2)`, [lopKT.id, JSON.stringify(DE)]);
+await chan('Giáo viên tự ghi giờ bắt đầu qua API', lan, `update exams set started_at = now() where id = $1`, [ex]);
+for (const [t, u] of [['Học sinh', an], ['Giáo viên khác', minh], ['Người chưa đăng nhập', null]]) await chan(t + ' đọc bảng đề (có đáp án)', u, 'select questions from exams');
+for (const [t, u] of [['Học sinh', an], ['Giáo viên (phải qua hàm)', lan], ['Người chưa đăng nhập', null]]) await chan(t + ' đọc thẳng bảng bài làm', u, 'select * from exam_attempts');
+check(/không dành cho bạn/.test(await loi(an, 'select kt_vao($1)', [ex])) && !(await q(an, 'select * from kt_cua_toi($1)', [lopKT.id])).length, 'Đề chưa bắt đầu: học sinh không thấy, không vào được');
+check(/không có quyền/.test(await loi(an, 'select kt_bat_dau($1)', [ex])) && /không có quyền/.test(await loi(minh, 'select kt_bat_dau($1)', [ex])), 'Học sinh, giáo viên khác không bắt đầu được bài');
+await q(lan, 'select kt_bat_dau($1)', [ex]);
+const ex2 = await taoDe(lan, lopKT.id);
+check(/chưa thu/.test(await loi(lan, 'select kt_bat_dau($1)', [ex2])), 'Đang kiểm tra thì không mở thêm bài thứ hai');
+check(await n(lan, `update exams set title='Đổi' where id=$1`, [ex]) === 0, 'Đã bắt đầu thì không sửa đề được nữa');
+const vao = async (uid, e = ex) => (await q(uid, 'select kt_vao($1) j', [e]))[0].j;
+const vAn = await vao(an), chuoi = JSON.stringify(vAn);
+check(vAn.cau.length === 3 && !/dung/.test(chuoi) && vAn.cau.every(c => c.tra_loi === null), 'Đề gửi cho học sinh KHÔNG có đáp án đúng');
+check(JSON.stringify((await vao(an)).cau) === JSON.stringify(vAn.cau), 'Vào lại: giữ nguyên thứ tự câu và đáp án');
+check(/không dành cho bạn/.test(await loi(chi, 'select kt_vao($1)', [ex])) && /không dành cho bạn/.test(await loi(minh, 'select kt_vao($1)', [ex])), 'Người ngoài lớp không lấy được đề');
+await chan('Chưa đăng nhập mà lấy đề', null, 'select kt_vao($1)', [ex]);
+const chon = (v, id, chu) => String(v.cau.find(c => c.id === id).da.indexOf(chu));
+const luu = (uid, cau, v, e = ex) => loi(uid, 'select kt_luu($1,$2,$3)', [e, cau, v]);
+check(await luu(an, 'cau1', chon(vAn, 'cau1', 'Hai')) === 'ok' && await luu(an, 'cau2', chon(vAn, 'cau2', 'Năm')) === 'ok' && await luu(an, 'cau3', 'Vì thế') === 'ok', 'An lưu được từng câu');
+const vAn2 = await vao(an);
+check(vAn2.cau.find(c => c.id === 'cau1').tra_loi === chon(vAn, 'cau1', 'Hai') && vAn2.cau.find(c => c.id === 'cau3').tra_loi === 'Vì thế', 'Vào lại thấy đúng câu trả lời đã lưu');
+check(/không hợp lệ/.test(await luu(an, 'cau2', '5')) && /Không có câu/.test(await luu(an, 'la', '1')) && /10\.000/.test(await luu(an, 'cau3', 'x'.repeat(10001))), 'Đáp án lạ, câu lạ, bài quá dài: bị từ chối');
+check(/chưa vào làm/.test(await luu(binh, 'cau1', '0')), 'Chưa vào làm thì không ghi bài được');
+const vB = await vao(binh);
+check(vB.ticket !== vAn.ticket && vB.cau.every(c => c.tra_loi === null), 'Bình không thấy câu trả lời của An');
+check(/chưa công bố/.test(await loi(an, 'select kt_ket_qua($1)', [ex])), 'Đang làm thì không xem được kết quả, đáp án');
+for (const [t, sql, p] of [['thêm giờ', 'select kt_them_gio($1,5)', [ex]], ['thu bài', 'select kt_thu_bai($1)', [ex]], ['xem bảng điểm', 'select * from kt_bang($1)', [ex]], ['tự chấm điểm', 'select kt_cham($1,$2,$3,$4)', [ex, an, { cau3: 5 }, '']],
+  ['công bố điểm', 'select kt_cong_bo($1)', [ex]], ['ghi cảnh báo cho bạn', 'select kt_ghi_nhan($1,$2,$3,true)', [ex, binh, 'x']]])
+  check(/không có quyền/.test(await loi(an, sql, p)) && /không có quyền/.test(await loi(minh, sql, p)), 'Học sinh và giáo viên khác không ' + t + ' được');
+const han = async e => (await db.query('select ends_at from public.exams where id=$1', [e])).rows[0].ends_at, h0 = await han(ex);
+await q(lan, 'select kt_them_gio($1,5)', [ex]); await q(lan, 'select kt_them_gio($1,0)', [ex]); check(await han(ex) - h0 === 300000 && /1 đến 60/.test(await loi(lan, 'select kt_them_gio($1,-5)', [ex])), 'Thêm 5 phút cho cả lớp, không bớt giờ được');
+await q(an, 'select kt_nop($1)', [ex]);
+check(/đã nộp/.test(await luu(an, 'cau1', '0')) && !!(await vao(an)).nop_luc && !(await vao(an)).cau, 'Nộp rồi thì không sửa, không mở lại đề được');
+check(/Hãy thu bài/.test(await loi(lan, 'select kt_cham($1,$2,$3,$4)', [ex, an, { cau3: 5 }, ''])) && /Hãy thu bài/.test(await loi(lan, 'select kt_cong_bo($1)', [ex])), 'Chưa thu bài thì chưa chấm, chưa công bố');
+await q(binh, 'select kt_luu($1,$2,$3)', [ex, 'cau1', chon(vB, 'cau1', 'Hai')]);
+const t1 = (await db.query('select times from public.exam_attempts where exam_id=$1 and student_id=$2', [ex, binh])).rows[0].times;
+await q(binh, 'select kt_luu($1,$2,$3,9999)', [ex, 'cau1', chon(vB, 'cau1', 'Hai')]);
+await q(binh, 'select kt_luu($1,$2,$3,9999)', [ex, 'cau3', 'x']); await q(binh, 'select kt_luu($1,$2,$3)', [ex, 'cau3', '']);
+const t2 = (await db.query('select times from public.exam_attempts where exam_id=$1 and student_id=$2', [ex, binh])).rows[0].times;
+check(t1.cau1.t === t2.cau1.t && t2.cau3.g < 60, 'Tốc độ làm bài: chỉ tính lần trả lời đầu, học sinh không khai khống thời gian được');
+await q(lan, 'select kt_ghi_nhan($1,$2,$3,true)', [ex, an, 'Rời tab']);
+await q(lan, 'select kt_thu_bai($1)', [ex]);
+check(/đã đóng/.test(await luu(binh, 'cau2', '0')) && /đã đóng/.test(await loi(binh, 'select kt_vao($1)', [ex])), 'Thu bài rồi thì học sinh không ghi thêm được');
+const bang = async () => Object.fromEntries((await q(lan, 'select * from kt_bang($1)', [ex])).map(r => [r.student_id, r]));
+let bg = await bang();
+check(Number(bg[an].score_tn) === 2 && bg[an].con_cham === 1 && Number(bg[binh].score_tn) === 2 && bg[binh].con_cham === 0 && bg[binh].submitted_at && bg[an].flags.length === 1, 'Máy chấm đúng trắc nghiệm dù đáp án bị trộn, bỏ trống tự luận tính 0');
+check(/chưa chấm/.test(await loi(lan, 'select kt_cong_bo($1)', [ex])), 'Còn bài chưa chấm tự luận thì chưa công bố được');
+check(/từ 0 đến/.test(await loi(lan, 'select kt_cham($1,$2,$3,$4)', [ex, an, { cau3: 6 }, ''])) && /không hợp lệ/.test(await loi(lan, 'select kt_cham($1,$2,$3,$4)', [ex, an, { cau1: 1 }, ''])), 'Điểm vượt mức hoặc chấm tay câu trắc nghiệm: bị từ chối');
+await q(lan, 'select kt_cham($1,$2,$3,$4)', [ex, an, { cau3: 4.5 }, 'Tốt']);
+const cuaToi = async uid => (await q(uid, 'select * from kt_cua_toi($1)', [lopKT.id])).find(x => x.id === ex);
+check((await cuaToi(an)).diem === null && /chưa công bố/.test(await loi(an, 'select kt_ket_qua($1)', [ex])), 'Chấm xong nhưng chưa công bố: học sinh chưa thấy điểm');
+await q(lan, 'select kt_cong_bo($1)', [ex]);
+const kq = (await q(an, 'select kt_ket_qua($1) j', [ex]))[0].j;
+check(kq.diem === 6.5 && kq.tong === 10 && kq.feedback === 'Tốt' && Number((await cuaToi(an)).diem) === 6.5 && !/Rời tab/.test(JSON.stringify(kq)) && !('flags' in await cuaToi(an)), 'Công bố rồi: An thấy điểm và bài của mình, không thấy cảnh báo');
+check(Number((await cuaToi(binh)).diem) === 2 && /không dành cho bạn/.test(await loi(chi, 'select kt_ket_qua($1)', [ex])), 'Bình chỉ thấy điểm của Bình, người ngoài lớp không xem được');
+await q(lan, 'select kt_bat_dau($1)', [ex2]); await vao(an, ex2);
+await db.query(`update public.exams set ends_at = now() - interval '6 seconds' where id=$1`, [ex2]);
+check(/đã đóng/.test(await luu(an, 'cau3', 'trễ', ex2)) && /đã đóng/.test(await loi(binh, 'select kt_vao($1)', [ex2])), 'Hết giờ theo đồng hồ máy chủ: không ghi, không vào được nữa');
+check((await q(lan, 'select * from kt_bang($1)', [ex2])).find(r => r.student_id === an).submitted_at !== null, 'Hết giờ thì bài đang làm tự được nộp');
+check(await n(an, 'delete from exams where id=$1', [ex2]).catch(() => 0) === 0 && await n(minh, 'delete from exams where id=$1', [ex2]) === 0, 'Học sinh, giáo viên khác không xóa được bài kiểm tra');
+check((await db.query(`select count(*)::int c from pg_proc p join pg_namespace s on s.oid=p.pronamespace where p.proname like 'kt\\_%' and (has_function_privilege('anon', p.oid, 'execute') or (s.nspname='private' and has_function_privilege('authenticated', p.oid, 'execute')))`)).rows[0].c === 0, 'Hàm kiểm tra: người chưa đăng nhập không gọi được, hàm nội bộ không ai gọi được');
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

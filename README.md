@@ -1,6 +1,6 @@
 # Học Online – lớp học trực tuyến theo nhóm
 
-Trang web quản lý nhóm lớp, họp trực tuyến có camera, giao bài và chấm bài, chạy ngay trên trình duyệt.
+Trang web quản lý nhóm lớp, họp trực tuyến có camera, giao bài, chấm bài và kiểm tra, chạy ngay trên trình duyệt.
 
 **Dùng tại: https://anhphan120.github.io/hoc-online/**
 
@@ -9,8 +9,8 @@ Mọi người dùng chung một link và đăng nhập bằng Gmail. Web tự h
 | Vai trò | Làm được gì |
 |---|---|
 | **Quản trị viên** | Cấp và thu hồi quyền giáo viên, và mọi việc của giáo viên |
-| **Giáo viên** | Tạo nhóm lớp, thêm học sinh, mở cuộc họp, giao bài và chấm bài |
-| **Học sinh** | Thấy nhóm lớp có mình, tham gia cuộc họp, nộp bài, xem điểm của mình |
+| **Giáo viên** | Tạo nhóm lớp, thêm học sinh, mở cuộc họp, giao bài, chấm bài, cho làm bài kiểm tra |
+| **Học sinh** | Thấy nhóm lớp có mình, tham gia cuộc họp, nộp bài, làm bài kiểm tra, xem điểm của mình |
 
 ## Hướng dẫn sử dụng
 
@@ -69,7 +69,22 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 3. Bấm vào bài tập để xem ai đã nộp, rồi bấm tên học sinh để mở bài làm.
 4. Nhập điểm từ 0 đến 10 và nhận xét, bấm **Lưu điểm**. Nếu cần làm lại, ghi điều cần sửa vào ô **Nhận xét** rồi bấm **Trả bài để sửa lại**.
 
-> Xóa nhóm hoặc xóa bài tập sẽ mất luôn bài nộp và điểm, không khôi phục được.
+**Cho lớp làm bài kiểm tra**
+1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**.
+2. Tới giờ, mở cuộc họp, bấm nút vàng **Kiểm tra** ở thanh dưới, rồi bấm **Bắt đầu** ở đề cần dùng. Đề hiện ngay trên máy các em trong phòng.
+3. Trong lúc làm, cột bên phải cho biết ai đã nộp và ai cần xem lại. Bấm **+ 5 phút** để thêm giờ cho cả lớp, hoặc **Thu bài ngay**. Hết giờ thì bài tự nộp.
+4. Trong giờ kiểm tra, tin nhắn của học sinh chỉ mình bạn thấy. Tin của bạn thì cả lớp thấy.
+5. Thu bài xong, trắc nghiệm đã được chấm sẵn. Vào lại tab **Kiểm tra**, mở bài đó, bấm **Chấm** ở từng em để chấm tự luận, rồi bấm **Công bố điểm**. Trước lúc đó học sinh chưa thấy điểm.
+
+**Giám sát khi kiểm tra** (bật hoặc tắt lúc soạn đề). Máy của học sinh tự phân tích camera và chỉ gửi cảnh báo cho bạn, không gửi hay lưu thêm hình nào. Bạn được báo khi một em:
+- Rời tab làm bài hoặc bấm sang cửa sổ khác, kèm đã đi bao lâu. Trình duyệt không cho biết em mở trang gì.
+- Không có ai hoặc có nhiều người trước camera, quay mặt đi lâu, hay nhìn xuống, tắt camera, rời phòng họp.
+- Có thể đang cầm điện thoại. Phần này chỉ bắt được khi điện thoại lọt vào khung hình và hay bỏ sót.
+- Làm quá nhanh, làm liên tục nhiều câu trong thời gian ngắn, hoặc dán cả đoạn dài vào bài tự luận.
+
+> Cảnh báo có thể sai: em nhìn xuống có khi đang nháp bài. Hãy hỏi lại học sinh trước khi kết luận. Máy không tự trừ điểm.
+
+> Xóa nhóm, bài tập hoặc bài kiểm tra sẽ mất luôn bài làm và điểm, không khôi phục được.
 
 ### 4. Dành cho học sinh
 **Vào lớp**
@@ -85,6 +100,15 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 3. Bạn sửa và bấm **Nộp lại** được cho tới khi giáo viên chấm. Nộp sau hạn sẽ ghi "Nộp trễ".
 4. Chấm xong, điểm và nhận xét hiện ngay trong bài đó. Chỉ bạn và giáo viên xem được bài của bạn.
 
+**Làm bài kiểm tra**
+1. Vào phòng họp như bình thường. Khi giáo viên bắt đầu, đề tự hiện ra. Bấm **Làm bài**.
+2. Trả lời từng câu, bài tự lưu. Câu chưa chắc thì bấm **Xem lại sau**, ô số của câu đó có chấm cam.
+3. Làm xong, ở câu cuối bấm **Nộp bài**. Hết giờ mà chưa bấm thì bài tự nộp.
+4. Lỡ mất mạng hoặc đóng trang thì vào lại tab **Kiểm tra**, bấm **Vào làm tiếp**. Câu đã trả lời vẫn còn, đồng hồ vẫn chạy.
+5. Khi giáo viên công bố, điểm và đáp án hiện ở tab **Kiểm tra**.
+
+Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trước lúc bạn bắt đầu. Xem [chính sách quyền riêng tư](https://anhphan120.github.io/hoc-online/quyen-rieng-tu/).
+
 **Đổi ảnh đại diện** (giáo viên cũng làm như vậy): bấm vào ảnh tròn cạnh tên bạn ở góc dưới bên trái, bấm **Chọn ảnh** rồi **Lưu**. Đổi lại lúc nào cũng được, trong phòng họp thì ảnh mới hiện ở lần vào sau.
 
 ### 5. Khi gặp trục trặc
@@ -98,22 +122,24 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 | Không thấy nút **Tham gia** | Chờ khoảng 10 giây để trang tự cập nhật, hoặc tải lại trang |
 | Không mở được camera hoặc micro | Bấm biểu tượng bên trái thanh địa chỉ, cho phép Camera và Micro, rồi tải lại trang |
 | Học sinh không nghe tiếng video được chia sẻ | Giáo viên chia sẻ lại và nhớ bật **Chia sẻ âm thanh** |
+| Phòng họp không có nút **Kiểm tra** | Mở phòng từ tab **Cuộc họp** của nhóm lớp, rồi soạn đề trước ở tab **Kiểm tra** |
 | Hình bị giật | Giảm số người trong phòng (phù hợp khoảng 10–15 học sinh) hoặc dùng mạng mạnh hơn |
 
 ## Bảo mật và quyền riêng tư
 - Học sinh chỉ đọc được bài nộp, điểm và nhận xét **của chính mình**, nên không xem bài nhau để chép được.
+- Đáp án của bài kiểm tra không gửi tới máy học sinh trước khi giáo viên công bố điểm.
 - Quy tắc nằm trong cơ sở dữ liệu (`supabase/schema.sql`), không phải chỉ ẩn trên giao diện.
 - Hình ảnh, âm thanh và tin nhắn trong phòng họp truyền giữa các máy, web không lưu lại.
 - Xem thêm: [Chính sách quyền riêng tư](https://anhphan120.github.io/hoc-online/quyen-rieng-tu/).
 
 ## Công nghệ
 HTML và JavaScript thuần, không cần bước build. GitHub Pages phục vụ nhánh `main`.
-Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền dùng MediaPipe.
+Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền và giám sát kiểm tra dùng MediaPipe, chạy ngay trên máy người dùng.
 
 | Thư mục | Nội dung |
 |---|---|
-| `index.html`, `lop/` | Trang nhóm lớp, cuộc họp, bài tập và quản lý giáo viên |
-| `phong/` | Phòng họp |
+| `index.html`, `lop/` | Trang nhóm lớp, cuộc họp, bài tập, kiểm tra và quản lý giáo viên |
+| `phong/` | Phòng họp, làm bài kiểm tra và giám sát |
 | `quyen-rieng-tu/` | Chính sách quyền riêng tư |
 | `chu-tri/` | Chuyển link chủ trì cũ về trang chính |
 | `supabase/` | Bảng, quy tắc bảo mật và lệnh đặt quản trị viên |

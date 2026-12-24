@@ -28,5 +28,5 @@ window.LopHop = (() => {
       body: JSON.stringify({ ended_at: new Date().toISOString() }) }).catch(() => {});
   });
   async function tenLop() { const { data } = await sb.from('classes').select('name').eq('id', lop); return data && data[0] && data[0].name; }
-  return { moPhong, ketThuc, tenLop };
+  return { moPhong, ketThuc, tenLop, sb, lop };
 })();
