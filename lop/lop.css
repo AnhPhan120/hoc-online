@@ -197,3 +197,6 @@ td.d{font-variant-numeric:tabular-nums}
 dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .xem .lam{padding-left:12px;border-left:3px solid var(--line2)}
 .canh{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,157,46,.12);border:1px solid rgba(255,157,46,.45)}
+.xong{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.4)}
+.canh p,.xong p{margin-top:4px}
+.thieu{color:#ffc88a}

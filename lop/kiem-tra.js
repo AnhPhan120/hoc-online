@@ -58,26 +58,48 @@ function ktSoanDe(e) {
     h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Câu ' + (i + 1)), h('span', { class: 'chip b' }, c.loai === 'tn' ? 'Trắc nghiệm' : 'Tự luận'),
       h('input', { class: 'field nho', type: 'number', min: 0.25, max: 100, step: 0.25, 'aria-label': 'Điểm câu ' + (i + 1), value: c.diem, oninput: ev => { c.diem = Number(ev.target.value) || 0; tinh(); doi(); } }), 'điểm',
       h('button', { type: 'button', class: 'btn sm danger', 'aria-label': 'Xóa câu ' + (i + 1), onclick: () => { d.questions.splice(i, 1); doi(); ve(); } }, 'Xóa')),
+    (c.canh || []).map(t => h('div', { class: 'canh' }, t)),
     h('textarea', { class: 'field hoi', maxlength: 3000, placeholder: 'Nhập câu hỏi', 'aria-label': 'Nội dung câu ' + (i + 1), value: c.hoi, oninput: ev => { c.hoi = ev.target.value; doi(); } }),
-    c.loai === 'tn' ? [h('p', { class: 'muted nhac' }, 'Chọn chấm tròn ở đáp án đúng.'), c.da.map((v, k) => h('div', { class: 'dong' },
-      h('input', { type: 'radio', name: c.id, checked: c.dung === k, 'aria-label': `Câu ${i + 1}: đáp án ${CHU[k]} đúng`, onchange: () => { c.dung = k; doi(); } }), h('b', {}, CHU[k]),
+    c.loai === 'tn' ? [h('p', { class: c.dung == null ? 'nhac thieu' : 'muted nhac' }, c.dung == null ? 'Chưa rõ đáp án đúng. Chọn chấm tròn ở đáp án đúng.' : 'Chọn chấm tròn ở đáp án đúng.'), c.da.map((v, k) => h('div', { class: 'dong' },
+      h('input', { type: 'radio', name: c.id, checked: c.dung === k, 'aria-label': `Câu ${i + 1}: đáp án ${CHU[k]} đúng`, onchange: ev => { c.dung = k; doi(); const n = ev.target.closest('.card').querySelector('.nhac'); n.className = 'muted nhac'; n.textContent = 'Chọn chấm tròn ở đáp án đúng.'; } }), h('b', {}, CHU[k]),
       h('input', { class: 'field', maxlength: 1000, 'aria-label': `Câu ${i + 1}: đáp án ${CHU[k]}`, value: v, oninput: ev => { c.da[k] = ev.target.value; doi(); } })))]
       : h('p', { class: 'muted nhac' }, 'Học sinh gõ câu trả lời, giáo viên chấm điểm câu này.'));
   const ve = () => { dsCau.replaceChildren(...d.questions.map(cauEl)); tinh(); };
   const them = loai => { const c = ktMoi(loai); d.questions.push(c); doi(); ve(); const o = dsCau.querySelector(`[data-cau="${c.id}"]`); o.scrollIntoView({ block: 'center' }); o.querySelector('textarea').focus(); };
   const tuy = (k, t, p) => h('label', { class: 'tuy' }, h('input', { type: 'checkbox', id: 'kt-' + k, checked: d[k], onchange: ev => { d[k] = ev.target.checked; doi(); } }), h('span', {}, t, h('small', {}, p)));
   const luu = async () => {
-    const cau = d.questions.map(c => ({ ...c, hoi: c.hoi.trim(), ...(c.da ? { da: c.da.map(x => x.trim()) } : {}) }));
-    const sai = cau.findIndex(c => !c.hoi || (c.da && c.da.some(x => !x)) || !(c.diem > 0 && c.diem <= 100)), phut = Number(d.minutes);
+    const cau = d.questions.map(({ canh, ...c }) => ({ ...c, hoi: c.hoi.trim(), ...(c.da ? { da: c.da.map(x => x.trim()) } : {}) }));
+    const sai = cau.findIndex(c => !c.hoi || (c.da && (c.dung == null || c.da.some(x => !x))) || !(c.diem > 0 && c.diem <= 100)), phut = Number(d.minutes);
     if (!d.title.trim()) throw new Error('Nhập tên bài kiểm tra.');
     if (!Number.isInteger(phut) || phut < 1 || phut > 180) throw new Error('Thời gian làm bài từ 1 đến 180 phút.');
     if (!cau.length) throw new Error('Đề cần ít nhất 1 câu.');
-    if (sai >= 0) { dsCau.children[sai].scrollIntoView({ block: 'center' }); throw new Error(`Câu ${sai + 1} còn chỗ chưa nhập, hoặc điểm chưa đúng.`); }
+    if (cau.length > 100) throw new Error(`Đề có ${cau.length} câu, tối đa là 100 câu.`);
+    if (sai >= 0) { dsCau.children[sai].scrollIntoView({ block: 'center' }); throw new Error(cau[sai].da && cau[sai].dung == null ? `Câu ${sai + 1} chưa chọn đáp án đúng.` : `Câu ${sai + 1} còn chỗ chưa nhập, hoặc điểm chưa đúng.`); }
     const dl = { title: d.title.trim(), minutes: phut, shuffle: d.shuffle, monitor: d.monitor, questions: cau };
     if (e.id) { if (!(await run(sb.from('exams').update(dl).eq('id', e.id).select('id'))).length) throw new Error('Bài đã bắt đầu nên không sửa đề được nữa.'); }
     else e.id = (await run(sb.from('exams').insert({ class_id: lop, ...dl }).select('id')))[0].id;
     st.ktDo = false;
   };
+  // Tải đề từ file: thêm vào cuối đề, giáo viên xem lại rồi mới lưu
+  const baoFile = h('div', { id: 'ktBaoFile', role: 'status' }), nutFile = h('button', { type: 'button', class: 'btn', id: 'ktTaiFile', onclick: () => oFile.click() }, 'Tải đề từ Word hoặc PDF');
+  const oFile = h('input', { type: 'file', id: 'ktFile', accept: '.docx,.pdf,.doc', class: 'hidden', onchange: async () => {
+    const f = oFile.files[0]; oFile.value = ''; if (!f) return;
+    const viet = (chu, loai) => baoFile.replaceChildren(h('p', { class: loai || 'muted', style: 'margin-top:10px' }, chu));
+    nutFile.disabled = true; viet('Đang đọc file…');
+    try {
+      const { cau, quet } = await DocDe.doc(f, viet);
+      d.questions = d.questions.filter(c => c.hoi.trim() || (c.da || []).some(x => x.trim()));       // bỏ các câu còn trống
+      const tu = d.questions.length; d.questions.push(...cau.map(c => ({ id: ktMa(), ...c })));
+      if (!d.title.trim()) { d.title = f.name.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim().slice(0, 150); document.getElementById('ktTen').value = d.title; }
+      doi(); ve();
+      const so2 = f => cau.map((c, i) => f(c) ? tu + i + 1 : 0).filter(Boolean), thieu = so2(c => c.loai === 'tn' && c.dung == null), xem = so2(c => c.canh.length), tn = cau.filter(c => c.loai === 'tn').length;
+      baoFile.replaceChildren(h('div', { class: thieu.length || xem.length || quet ? 'canh' : 'xong' }, h('b', {}, `Đã đọc ${cau.length} câu: ${tn} trắc nghiệm, ${cau.length - tn} tự luận.`),
+        thieu.length ? h('p', {}, thieu.length === tn ? 'File không ghi đáp án đúng, bạn chọn đáp án cho từng câu trắc nghiệm.' : 'Chưa rõ đáp án đúng: câu ' + thieu.join(', ') + '.') : null,
+        xem.length ? h('p', {}, 'Cần so lại với đề gốc: câu ' + xem.join(', ') + '.') : null,
+        quet ? h('p', {}, 'Đề là ảnh quét nên chữ, dấu và công thức có thể sai. Hãy đọc lại từng câu.') : null, h('p', {}, 'Xem lại rồi bấm Lưu đề.')));
+    } catch (x) { console.warn(x); viet(/Failed to fetch|NetworkError|Load failed|dynamically imported/i.test(x.message) ? 'Không tải được phần đọc file. Kiểm tra Internet rồi thử lại.' : x.message, 'err'); }
+    finally { nutFile.disabled = false; }
+  } });
   ve();
   return [ktVe(), h('form', { id: 'ktSoan', onsubmit: act(async () => { await luu(); toast('Đã lưu đề.'); await moLop(lop, 'kt'); }, err) },
     h('div', { class: 'card' }, h('label', { class: 'l', for: 'ktTen', style: 'margin-top:0' }, 'Tên bài kiểm tra'),
@@ -86,6 +108,7 @@ function ktSoanDe(e) {
       h('input', { class: 'field nho', id: 'ktPhut', type: 'number', min: 1, max: 180, value: d.minutes, oninput: ev => { d.minutes = ev.target.value; doi(); } }),
       h('div', { style: 'margin-top:12px' }, tuy('shuffle', 'Trộn thứ tự câu hỏi và đáp án', 'Mỗi em nhận một thứ tự khác nhau.'),
         tuy('monitor', 'Giám sát khi làm bài', 'Báo về máy bạn khi học sinh rời tab, không có ai hoặc có nhiều người trước camera, quay mặt đi hoặc hay nhìn xuống, có thể đang cầm điện thoại, làm bài quá nhanh.'))),
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', {}, 'Có sẵn đề?'), h('p', { class: 'muted' }, 'Máy tự tách câu hỏi và đáp án. Bạn xem lại trước khi lưu.')), nutFile, oFile), baoFile),
     dsCau,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', id: 'ktThemTN', onclick: () => them('tn') }, '+ Câu trắc nghiệm'),
       h('button', { type: 'button', class: 'btn', id: 'ktThemTL', onclick: () => them('tl') }, '+ Câu tự luận'), h('span', { class: 'grow', style: 'text-align:right' }, 'Tổng: ', tong)), err,
