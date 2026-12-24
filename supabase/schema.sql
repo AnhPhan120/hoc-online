@@ -8,6 +8,7 @@
 --   * Học sinh              → chỉ thấy nhóm lớp có mình, và CHỈ bài nộp của chính mình.
 --   * Giáo viên             → chỉ quản lý nhóm lớp do mình tạo.
 --   * Quản trị viên         → người duy nhất cấp / thu hồi quyền giáo viên (ngay trên web).
+--   * Xin làm giáo viên     → chỉ tạo một yêu cầu chờ duyệt, không tự có thêm quyền gì.
 --   * Quyền quản trị viên   → chỉ đặt được trong SQL Editor (xem file quan-tri-vien.sql).
 -- =====================================================================
 
@@ -35,6 +36,16 @@ alter table private.teachers add column if not exists email text;
 
 create table if not exists private.admins (
   email_key text primary key
+);
+
+-- Yêu cầu làm giáo viên: mỗi Gmail tối đa một dòng, duyệt xong thì xóa
+create table if not exists private.teacher_requests (
+  email_key    text primary key,
+  email        text not null,
+  full_name    text not null,
+  status       text not null default 'cho' check (status in ('cho', 'tu_choi')),
+  requested_at timestamptz not null default now(),
+  decided_at   timestamptz
 );
 
 create table if not exists public.profiles (
@@ -330,7 +341,8 @@ begin
   if e is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
   insert into public.profiles (id, email, email_key, full_name) values (auth.uid(), e, private.email_key(e), n)
     on conflict (id) do update set email = excluded.email, email_key = excluded.email_key, full_name = excluded.full_name;
-  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin());
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
+    'yeu_cau_gv', (select r.status from private.teacher_requests r where r.email_key = private.email_key(e)));
 end $$;
 
 -- Quản trị viên: xem, cấp và thu hồi quyền giáo viên
@@ -350,6 +362,7 @@ begin
   if trim(p_email) !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Email chưa đúng'; end if;
   insert into private.teachers (email_key, email) values (private.email_key(p_email), lower(trim(p_email)))
     on conflict (email_key) do update set email = excluded.email;
+  delete from private.teacher_requests where email_key = private.email_key(p_email);
 end $$;
 
 create or replace function public.thu_hoi_giao_vien(p_email text) returns void
@@ -357,6 +370,48 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
   delete from private.teachers where email_key = private.email_key(p_email);
+end $$;
+
+-- Người dùng xin làm giáo viên. Tên và email lấy từ tài khoản Google, không nhận từ web
+create or replace function public.xin_lam_giao_vien() returns text
+language plpgsql security definer set search_path = '' as $$
+declare k text := private.my_key(); p public.profiles;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if k is null or p.id is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  if private.is_teacher() then return 'da_co'; end if;
+  if exists (select 1 from private.teacher_requests r
+             where r.email_key = k and r.status = 'tu_choi' and r.decided_at > now() - interval '24 hours') then
+    raise exception 'Yêu cầu trước đã bị từ chối. Bạn gửi lại được sau 24 giờ.';
+  end if;
+  insert into private.teacher_requests (email_key, email, full_name) values (k, p.email, p.full_name)
+    on conflict (email_key) do update set email = excluded.email, full_name = excluded.full_name,
+      status = 'cho', requested_at = now(), decided_at = null
+      where private.teacher_requests.status = 'tu_choi';
+  return 'cho';
+end $$;
+
+-- Quản trị viên: xem và trả lời yêu cầu
+create or replace function public.ds_yeu_cau_giao_vien() returns table (email text, full_name text, requested_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
+  return query select r.email, r.full_name, r.requested_at
+    from private.teacher_requests r where r.status = 'cho' order by r.requested_at limit 100;
+end $$;
+
+create or replace function public.tra_loi_yeu_cau(p_email text, p_dong_y boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare k text := private.email_key(p_email);
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
+  if p_dong_y is null then raise exception 'Hãy chọn duyệt hoặc từ chối'; end if;
+  if not exists (select 1 from private.teacher_requests r where r.email_key = k and r.status = 'cho') then
+    raise exception 'Yêu cầu này không còn nữa';
+  end if;
+  if p_dong_y then perform public.cap_giao_vien(p_email);
+  else update private.teacher_requests set status = 'tu_choi', decided_at = now() where email_key = k;
+  end if;
 end $$;
 
 -- Chấm bài. Để trống điểm và nhận xét (p_done = false) là trả bài về cho học sinh sửa tiếp
@@ -371,9 +426,11 @@ begin
 end $$;
 
 revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
-  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text) from public, anon;
+  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
+  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean) from public, anon;
 grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
-  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text) to authenticated;
+  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
+  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean) to authenticated;
 
 -- ---------- Kho file (riêng tư, tối đa 20 MB mỗi file) ----------
 insert into storage.buckets (id, name, public, file_size_limit) values

@@ -18,18 +18,24 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 ### 1. Đăng nhập
 1. Mở https://anhphan120.github.io/hoc-online/
-2. Bấm **Đăng nhập bằng Google** và chọn Gmail của bạn. Google có thể ghi "tiếp tục đến …supabase.co", đó là nơi lưu dữ liệu của web.
+2. Bấm **Đăng nhập là học sinh** hoặc **Đăng nhập là giáo viên**, rồi chọn Gmail của bạn. Google có thể ghi "tiếp tục đến …supabase.co", đó là nơi lưu dữ liệu của web.
 3. Muốn đổi tài khoản thì bấm **Thoát** ở góc dưới bên trái rồi đăng nhập lại.
 
 ### 2. Dành cho quản trị viên
-**Cấp quyền giáo viên**
-1. Bấm **Quản lý giáo viên** ở cột trái.
-2. Nhập Gmail của giáo viên, bấm **Cấp quyền**.
-3. Nhờ giáo viên đăng nhập, hoặc tải lại trang nếu đang mở sẵn.
+**Duyệt yêu cầu làm giáo viên**
+1. Khi có người đăng nhập là giáo viên lần đầu, nút **Quản lý giáo viên** ở cột trái hiện số yêu cầu đang chờ.
+2. Bấm vào đó, xem kỹ tên và Gmail, rồi bấm **Duyệt** hoặc **Từ chối**. Người bị từ chối gửi lại được sau 24 giờ.
+3. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang lớp học mở.
+
+**Cấp quyền trước, không cần chờ yêu cầu:** cũng trong bảng đó, nhập Gmail của giáo viên rồi bấm **Cấp quyền**.
 
 **Thu hồi quyền:** cũng trong bảng đó, bấm **Thu hồi quyền** cạnh tên giáo viên. Người này không vào được các nhóm đã tạo nữa, nhưng dữ liệu vẫn còn. Cấp lại quyền là dùng tiếp được.
 
 ### 3. Dành cho giáo viên
+**Xin quyền giáo viên (chỉ lần đầu)**
+1. Bấm **Đăng nhập là giáo viên**. Yêu cầu được gửi tới quản trị viên ngay sau khi đăng nhập.
+2. Chờ duyệt. Nếu đang mở trang, phần giáo viên tự hiện ra khi được duyệt.
+
 **Tạo nhóm lớp và thêm học sinh**
 1. Bấm **+ Tạo nhóm**, đặt tên nhóm (ví dụ: Nhóm lớp 1).
 2. Ở tab **Học sinh**, nhập Gmail của các em, mỗi dòng một người. Có thể dán cả danh sách.
@@ -79,7 +85,7 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Đăng nhập xong không thấy nhóm lớp | Gửi giáo viên đúng Gmail đang hiện ở góc dưới bên trái để được thêm vào nhóm |
-| Giáo viên không thấy nút **+ Tạo nhóm** | Nhờ quản trị viên cấp quyền cho Gmail đó, rồi tải lại trang |
+| Giáo viên không thấy nút **+ Tạo nhóm** | Yêu cầu chưa được duyệt. Nhờ quản trị viên xem mục **Quản lý giáo viên** |
 | Không thấy nút **Tham gia** | Chờ khoảng 10 giây để trang tự cập nhật, hoặc tải lại trang |
 | Không mở được camera hoặc micro | Bấm biểu tượng bên trái thanh địa chỉ, cho phép Camera và Micro, rồi tải lại trang |
 | Học sinh không nghe tiếng video được chia sẻ | Giáo viên chia sẻ lại và nhớ bật **Chia sẻ âm thanh** |

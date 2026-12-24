@@ -123,5 +123,37 @@ await q(lan, `delete from class_members where class_id=$1 and email_key='annguye
 check((await q(an, 'select 1 from classes')).length === 0, 'Bị đưa khỏi lớp thì An không còn thấy lớp');
 await chan('An nộp bài sau khi rời lớp', an, `update submissions set note='x' where id=$1`, [sAn.id]);
 
+// ---- Xin làm giáo viên: chỉ quản trị viên duyệt được ----
+const trangThai = async uid => (await q(uid, 'select public.vao_he_thong() j'))[0].j.yeu_cau_gv;
+const loiCua = (uid, sql) => q(uid, sql).then(() => '', e => e.message);
+await chan('Chưa đăng nhập xin làm giáo viên', null, 'select xin_lam_giao_vien()');
+check(await trangThai(chi) === null, 'Chưa xin thì không có yêu cầu');
+await q(chi, 'select xin_lam_giao_vien()');
+await q(chi, 'select xin_lam_giao_vien()');
+check(await trangThai(chi) === 'cho' && !(await vai(chi)), 'Chi xin làm giáo viên: chờ duyệt, chưa có quyền gì');
+await chan('Chi đang chờ duyệt mà tạo nhóm lớp', chi, `insert into classes (name) values ('Lớp lậu')`);
+await chan('Chi tự duyệt yêu cầu của mình', chi, `select tra_loi_yeu_cau('chi.le@gmail.com', true)`);
+await chan('Chi xem danh sách yêu cầu', chi, 'select * from ds_yeu_cau_giao_vien()');
+await chan('Cô Lan (giáo viên) duyệt yêu cầu', lan, `select tra_loi_yeu_cau('chi.le@gmail.com', true)`);
+await chan('Cô Lan xem danh sách yêu cầu', lan, 'select * from ds_yeu_cau_giao_vien()');
+await chan('Chi đọc thẳng bảng yêu cầu', chi, 'select * from private.teacher_requests');
+await chan('Chi ghi thẳng bảng yêu cầu', chi, `insert into private.teacher_requests (email_key,email,full_name) values ('x@gmail.com','x@gmail.com','X')`);
+const yc = await q(qt, 'select * from ds_yeu_cau_giao_vien()');
+check(yc.length === 1 && yc[0].email === 'chi.le@gmail.com' && yc[0].full_name === 'Lê Mai Chi', 'Quản trị viên thấy đúng 1 yêu cầu, gửi 2 lần không bị trùng');
+await q(qt, `select tra_loi_yeu_cau('chi.le@gmail.com', false)`);
+check(await trangThai(chi) === 'tu_choi' && !(await vai(chi)), 'Bị từ chối: vẫn là học sinh');
+check(/24 giờ/.test(await loiCua(chi, 'select xin_lam_giao_vien()')), 'Vừa bị từ chối thì chưa gửi lại được');
+check(/không còn nữa/.test(await loiCua(qt, `select tra_loi_yeu_cau('chi.le@gmail.com', true)`)), 'Yêu cầu đã trả lời thì không duyệt lại được');
+await db.query(`update private.teacher_requests set decided_at = now() - interval '25 hours'`);
+await q(chi, 'select xin_lam_giao_vien()');
+check(await trangThai(chi) === 'cho', 'Sau 24 giờ thì gửi lại được');
+await q(qt, `select tra_loi_yeu_cau('Chi.Le@gmail.com', true)`);
+check(await vai(chi) && await trangThai(chi) === null, 'Được duyệt: Chi thành giáo viên');
+check((await q(qt, 'select * from ds_yeu_cau_giao_vien()')).length === 0, 'Duyệt xong thì yêu cầu biến mất');
+check((await q(lan, 'select xin_lam_giao_vien() r'))[0].r === 'da_co', 'Giáo viên bấm xin lần nữa thì không tạo yêu cầu');
+await q(an, 'select xin_lam_giao_vien()');
+await q(qt, `select cap_giao_vien('annguyen@gmail.com')`);
+check(await vai(an) && (await q(qt, 'select * from ds_yeu_cau_giao_vien()')).length === 0, 'Cấp quyền bằng cách nhập Gmail cũng đóng yêu cầu đang chờ');
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

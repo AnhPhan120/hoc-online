@@ -6,8 +6,8 @@
    ========================================================= */
 const sb = supabase.createClient(LOP_CONFIG.url, LOP_CONFIG.key, { auth: { flowType: 'pkce' } });
 const MAX_FILE = 20 * 1024 * 1024, MAX_FILES = 10;
-const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0 };
-const app = document.getElementById('app');
+const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0, yc: [], daBao: new Set() };
+const app = document.getElementById('app'), TIEU_DE = document.title;
 
 /* ---------- Tiện ích ---------- */
 function h(tag, props, ...kids) {
@@ -115,17 +115,26 @@ function hop(title, ...kids) {
 const nutHuy = () => h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Hủy');
 
 /* ---------- Đăng nhập ---------- */
+const XIN_GV = 'lophoc-xin-gv';                          // nhớ lựa chọn trong lúc chuyển sang trang Google rồi quay lại
+async function dangNhap(gv) {
+  if (gv) sessionStorage.setItem(XIN_GV, '1'); else sessionStorage.removeItem(XIN_GV);
+  await run(sb.auth.signInWithOAuth({ provider: 'google',
+    options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
+}
+async function xinLamGV() {
+  await run(sb.rpc('xin_lam_giao_vien'));
+  st.me = await run(sb.rpc('vao_he_thong'));
+}
 function veDangNhap(msg) {
   const err = h('p', { class: 'err', role: 'alert' }, msg || '');
   app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'box' },
     h('h1', {}, 'Nhóm lớp của bạn'),
-    h('p', { class: 'muted' }, 'Vào cuộc họp, xem bài tập và nộp bài.'),
-    h('button', { class: 'btn gg', id: 'dangNhap', onclick: act(async () => {
-      await run(sb.auth.signInWithOAuth({ provider: 'google',
-        options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
-    }, err) }, 'Đăng nhập bằng Google'),
+    h('p', { class: 'muted' }, 'Đăng nhập bằng tài khoản Google (Gmail).'),
+    h('button', { class: 'btn gg', id: 'dangNhap', onclick: act(() => dangNhap(false), err) }, 'Đăng nhập là học sinh'),
+    h('small', {}, 'Dùng đúng Gmail đã đưa cho giáo viên.'),
+    h('button', { class: 'btn gv', id: 'dangNhapGV', onclick: act(() => dangNhap(true), err) }, 'Đăng nhập là giáo viên'),
+    h('small', {}, 'Lần đầu cần quản trị viên duyệt. Yêu cầu được gửi ngay sau khi bạn đăng nhập.'),
     err,
-    h('small', {}, 'Học sinh dùng đúng Gmail đã đưa cho giáo viên.'),
     h('small', {}, h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 
@@ -153,12 +162,13 @@ function veKhung() {
       h('div', { class: 'row' }, h('h2', {}, 'Nhóm lớp'),
         st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm') : null),
       h('div', { class: 'list', id: 'dsLop' }),
-      st.me.is_admin ? h('button', { class: 'btn sm', id: 'quanTri', style: 'margin-bottom:12px', onclick: act(hopGiaoVien) }, 'Quản lý giáo viên') : null,
+      st.me.is_admin ? h('button', { class: 'btn sm', id: 'quanTri', style: 'margin-bottom:12px', onclick: act(hopGiaoVien) }, 'Quản lý giáo viên', h('span', { class: 'num hidden', id: 'soYeuCau' })) : null,
+      !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
       h('div', { class: 'me' }, avatar(st.me.full_name, true),
         h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
-        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; }) }, 'Thoát'))),
+        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; st.yc = []; st.daBao.clear(); veSoYeuCau(); }) }, 'Thoát'))),
     h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }))));
-  veNav();
+  veNav(); veSoYeuCau();
 }
 const noiDung = () => document.getElementById('noiDung');
 
@@ -175,8 +185,13 @@ async function veLop() {
   if (!st.cls) {
     root.replaceChildren(h('div', { class: 'empty', id: 'trong' }, st.me.is_teacher
       ? 'Chưa có nhóm lớp nào. Bấm "+ Tạo nhóm" để tạo nhóm lớp đầu tiên.'
-      : [h('p', {}, `Bạn chưa ở nhóm lớp nào. Nhờ giáo viên thêm ${st.me.email} vào nhóm lớp.`),
-        h('p', { style: 'margin-top:8px;font-size:13px' }, 'Nếu bạn là giáo viên, nhờ quản trị viên cấp quyền cho Gmail này rồi tải lại trang.')]));
+      : st.me.yeu_cau_gv === 'cho'
+        ? [h('p', {}, 'Đã gửi yêu cầu làm giáo viên tới quản trị viên.'),
+          h('p', { style: 'margin-top:8px;font-size:13px' }, `Gmail của bạn: ${st.me.email}. Khi được duyệt, trang này tự mở phần giáo viên.`)]
+        : [h('p', {}, `Bạn chưa ở nhóm lớp nào. Nhờ giáo viên thêm ${st.me.email} vào nhóm lớp.`),
+          st.me.yeu_cau_gv === 'tu_choi' ? h('p', { style: 'margin-top:8px', id: 'biTuChoi' }, 'Yêu cầu làm giáo viên của bạn chưa được chấp nhận.') : null,
+          h('p', { style: 'margin:18px 0 8px;font-size:13px' }, 'Bạn là giáo viên?'),
+          h('button', { class: 'btn sm', id: 'xinGV', onclick: act(async () => { await xinLamGV(); veKhung(); await veLop(); }) }, 'Gửi yêu cầu làm giáo viên')]));
     return;
   }
   const than = h('div', { id: 'than' }, h('p', { class: 'muted' }, 'Đang tải…'));
@@ -234,14 +249,53 @@ async function hopGiaoVien() {
         await run(sb.rpc('thu_hoi_giao_vien', { p_email: g.email })); await ve();
       }, err) }, 'Thu hồi quyền'))) : [h('div', { class: 'empty' }, 'Chưa cấp quyền cho giáo viên nào.')]));
   };
-  await ve();
+  const cho = h('div', { id: 'dsYeuCau' }), tb = h('div', {});
+  const traLoi = (y, dongY) => act(async () => {
+    if (!dongY && !confirm(`Từ chối yêu cầu của ${y.full_name} (${y.email})?`)) return;
+    try { await run(sb.rpc('tra_loi_yeu_cau', { p_email: y.email, p_dong_y: dongY })); }
+    finally { await taiYeuCau(); await ve(); }
+    toast(dongY ? `Đã cấp quyền giáo viên cho ${y.full_name}.` : `Đã từ chối yêu cầu của ${y.full_name}.`);
+  }, err);
+  const veCho = () => cho.replaceChildren(...(st.yc.length ? st.yc.map(y => h('div', { class: 'item', 'data-yc': y.email }, avatar(y.full_name, true),
+    h('span', { class: 'two' }, h('b', {}, y.full_name), h('small', {}, y.email), h('small', {}, 'Gửi lúc ' + fmt(y.requested_at))),
+    h('button', { class: 'btn sm', onclick: traLoi(y, false) }, 'Từ chối'),
+    h('button', { class: 'btn sm primary', onclick: traLoi(y, true) }, 'Duyệt'))) : [h('div', { class: 'empty' }, 'Không có yêu cầu nào đang chờ.')]));
+  const veTB = () => tb.replaceChildren(...(!('Notification' in window) ? [] : Notification.permission === 'default'
+    ? [h('button', { type: 'button', class: 'btn sm', id: 'batTB', onclick: act(async () => { await Notification.requestPermission(); veTB(); }) }, 'Bật thông báo trên máy này')]
+    : [h('small', { class: 'muted' }, Notification.permission === 'granted'
+      ? 'Máy này sẽ hiện thông báo khi có yêu cầu mới, miễn là trang lớp học đang mở.' : 'Trình duyệt đang chặn thông báo của trang này. Bấm biểu tượng bên trái thanh địa chỉ để cho phép.')]));
+  await Promise.all([ve(), taiYeuCau()]);
+  st.veCho = veCho; veCho(); veTB();
   hop('Quản lý giáo viên', h('p', { class: 'muted', style: 'margin-top:6px' }, 'Chỉ bạn thấy trang này. Người được cấp quyền sẽ tạo được nhóm lớp.'),
+    h('p', { class: 'sec' }, 'Yêu cầu chờ duyệt'), cho, tb,
     h('form', { onsubmit: act(async () => {
       await run(sb.rpc('cap_giao_vien', { p_email: o.value.trim() })); toast('Đã cấp quyền giáo viên cho ' + o.value.trim() + '.'); o.value = ''; await ve();
     }, err) }, h('label', { class: 'l', for: 'emailGV' }, 'Gmail của giáo viên'),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, o), h('button', { class: 'btn primary', type: 'submit' }, 'Cấp quyền')), err),
     h('p', { class: 'sec' }, 'Giáo viên đang có quyền'), ds,
     h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đóng')));
+}
+
+// Yêu cầu làm giáo viên: báo cho quản trị viên bằng con số trên nút, tiêu đề tab và thông báo của máy
+function veSoYeuCau() {
+  const n = st.me && st.me.is_admin ? st.yc.length : 0, el = document.getElementById('soYeuCau');
+  document.title = (n ? `(${n}) ` : '') + TIEU_DE;
+  if (el) { el.textContent = n; el.classList.toggle('hidden', !n); }
+}
+async function taiYeuCau() {
+  const ds = await run(sb.rpc('ds_yeu_cau_giao_vien'));
+  if (!st.me || !st.me.is_admin) return;
+  const khoa = y => y.email + y.requested_at, moi = ds.filter(y => !st.daBao.has(khoa(y)));
+  st.yc = ds; moi.forEach(y => st.daBao.add(khoa(y)));
+  veSoYeuCau();
+  if (st.veCho && document.getElementById('dsYeuCau')) st.veCho();
+  if (!moi.length) return;
+  const loiBao = moi.length === 1 ? `${moi[0].full_name} (${moi[0].email}) xin làm giáo viên.` : `Có ${moi.length} người xin làm giáo viên.`;
+  toast(loiBao);
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { const t = new Notification('Yêu cầu làm giáo viên', { body: loiBao, tag: 'xin-gv' }); t.onclick = () => { window.focus(); t.close(); }; }
+    catch (e) { console.warn('Máy này không hiện được thông báo:', e); }
+  }
 }
 
 /* ---------- Tab Học sinh (giáo viên) ---------- */
@@ -450,6 +504,14 @@ function hopCham(b, s, ten) {
 async function capNhat() {
   if (!st.me || document.hidden || document.querySelector('dialog')) return;
   try {
+    if (st.me.yeu_cau_gv === 'cho' && !st.me.is_teacher) {        // đang chờ duyệt: xem quản trị viên đã trả lời chưa
+      const me = await run(sb.rpc('vao_he_thong'));
+      if (!st.me) return;
+      if (me.is_teacher || me.yeu_cau_gv !== 'cho') {
+        st.me = me; veKhung(); await veLop();
+        toast(me.is_teacher ? 'Bạn đã được cấp quyền giáo viên. Bấm "+ Tạo nhóm" để bắt đầu.' : 'Yêu cầu làm giáo viên chưa được chấp nhận.');
+      }
+    }
     const cu = JSON.stringify([st.classes, st.live]);
     await taiLop();
     if (!st.me) return;
@@ -469,6 +531,8 @@ async function veLopLang() {
   if (seq === st.seq && than && !document.querySelector('dialog')) than.replaceChildren(...el.flat(Infinity));
 }
 setInterval(capNhat, 10000);
+// Yêu cầu làm giáo viên: kiểm tra cả khi quản trị viên đang ở tab khác để còn hiện thông báo
+setInterval(() => { if (st.me && st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e)); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) capNhat(); });
 
 /* ---------- Khởi động ---------- */
@@ -478,7 +542,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) capN
     const { session } = await run(sb.auth.getSession());
     if (!session) return veDangNhap(loiVe ? 'Đăng nhập chưa thành công: ' + loiVe : '');
     st.me = await run(sb.rpc('vao_he_thong'));
+    if (sessionStorage.getItem(XIN_GV)) {
+      sessionStorage.removeItem(XIN_GV);
+      if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
+    }
     veKhung();
+    if (st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e));
     const [lop, tab, bai] = location.hash.slice(1).split('/');
     await taiLop();
     await moLop((st.classes.find(c => c.id === lop) || st.classes[0] || {}).id, st.classes.some(c => c.id === lop) ? tab : 'hop', st.classes.some(c => c.id === lop) ? bai : null);
