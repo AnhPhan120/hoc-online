@@ -1,0 +1,13 @@
+{
+  "name": "hoc-online-thu-nghiem",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node may-chu.js",
+    "test": "node kiem-thu-bao-mat.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@supabase/supabase-js": "^2.121.0"
+  }
+}

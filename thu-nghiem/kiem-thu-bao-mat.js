@@ -1,0 +1,107 @@
+// Kiểm thử quy tắc bảo mật trực tiếp trên database: đóng vai kẻ gian, bỏ qua giao diện web.
+import { taoDb, voiQuyen, TAI_KHOAN } from './csdl.js';
+const db = await taoDb();
+const [lan, minh, an, binh, chi] = TAI_KHOAN.map(u => u.id);
+let dat = 0, hong = 0;
+const check = (ok, t) => { ok ? dat++ : hong++; console.log((ok ? 'ĐẠT  ' : 'HỎNG ') + t); };
+const q = (uid, sql, p) => voiQuyen(db, uid, tx => tx.query(sql, p)).then(r => r.rows);
+const n = async (uid, sql, p) => (await voiQuyen(db, uid, tx => tx.query(sql, p))).affectedRows;
+// "bị chặn" = báo lỗi, hoặc chạy được nhưng không tác động tới dòng nào
+const chan = async (t, uid, sql, p) => {
+  try { const r = await voiQuyen(db, uid, tx => tx.query(sql, p)); check(!r.affectedRows && !r.rows.length, t); }
+  catch (e) { check(/permission denied|row-level security|không có quyền|không hợp lệ|đăng nhập/.test(e.message), t + '  [' + e.message.slice(0, 70) + ']'); }
+};
+
+for (const u of TAI_KHOAN) await q(u.id, 'select public.vao_he_thong()');
+const vai = async uid => (await q(uid, 'select public.vao_he_thong() j'))[0].j.is_teacher;
+check(await vai(lan) && !(await vai(an)), 'Cô Lan là giáo viên, An là học sinh');
+
+// ---- Dữ liệu mẫu: Lớp 1 (An, Bình), Lớp 2 (Chi) của cô Lan ----
+const [l1] = await q(lan, `insert into classes (name) values ('Nhóm lớp 1') returning *`);
+const [l2] = await q(lan, `insert into classes (name) values ('Nhóm lớp 2') returning *`);
+check(l1.teacher_name === 'Cô Lan', 'Tạo nhóm lớp, tự ghi tên giáo viên');
+await q(lan, `insert into class_members (class_id,email) values ($1,'An.Nguyen@gmail.com'),($1,'binhtran@gmail.com'),($2,'chi.le@gmail.com')`, [l1.id, l2.id]);
+const [bt] = await q(lan, `insert into assignments (class_id,title) values ($1,'Bài 1') returning *`, [l1.id]);
+const [bt2] = await q(lan, `insert into assignments (class_id,title) values ($1,'Bài lớp 2') returning *`, [l2.id]);
+await q(lan, `insert into meetings (class_id,code) values ($1,'ABC123')`, [l1.id]);
+
+// ---- Theo nhóm lớp ----
+check((await q(an, 'select name from classes')).map(r => r.name).join() === 'Nhóm lớp 1', 'An chỉ thấy Nhóm lớp 1');
+check((await q(chi, 'select name from classes')).map(r => r.name).join() === 'Nhóm lớp 2', 'Chi chỉ thấy Nhóm lớp 2');
+check((await q(binh, 'select 1 from classes')).length === 1, 'Gmail có/không có dấu chấm vẫn khớp (Bình)');
+check((await q(an, 'select title from assignments')).map(r => r.title).join() === 'Bài 1', 'An chỉ thấy bài tập của lớp mình');
+check((await q(an, 'select code from meetings')).length === 1 && !(await q(chi, 'select code from meetings')).length, 'Cuộc họp lớp 1: An thấy, Chi (lớp 2) không thấy');
+check((await q(an, 'select email from class_members')).length === 1, 'Học sinh không xem được danh sách email cả lớp');
+check((await q(minh, 'select 1 from classes')).length === 0, 'Giáo viên khác không thấy lớp của cô Lan');
+
+// ---- Nộp bài ----
+const nop = (uid, a, note) => q(uid, `insert into submissions (assignment_id,note,files) values ($1,$2,$3) returning *`,
+  [a, note, JSON.stringify([{ name: 'bài.docx', path: `${a}/${uid}/x.docx` }])]);
+const [sAn] = await nop(an, bt.id, 'Bài của An');
+const [sBinh] = await nop(binh, bt.id, 'Bài của Bình');
+check((await q(an, 'select note from submissions')).map(r => r.note).join() === 'Bài của An', 'An CHỈ thấy bài của An, không thấy bài của Bình');
+check((await q(an, 'select 1 from submissions where id=$1', [sBinh.id])).length === 0, 'An biết mã bài của Bình cũng không mở được');
+check((await q(lan, 'select 1 from submissions')).length === 2, 'Cô Lan thấy đủ 2 bài');
+check((await q(minh, 'select 1 from submissions')).length === 0, 'Thầy Minh (không dạy lớp này) không thấy bài nào');
+await chan('An sửa bài của Bình', an, `update submissions set note='x' where id=$1`, [sBinh.id]);
+await chan('An nộp bài đứng tên Bình', an, `insert into submissions (assignment_id,student_id,note) values ($1,$2,'x')`, [bt.id, binh]);
+await chan('Chi nộp vào bài của lớp khác', chi, `insert into submissions (assignment_id,note) values ($1,'x')`, [bt.id]);
+await chan('An tự cho điểm lúc sửa bài', an, `update submissions set grade=10 where id=$1`, [sAn.id]);
+await chan('An tự cho điểm qua hàm chấm bài', an, `select cham_bai($1,10,'',true)`, [sAn.id]);
+await chan('An sửa giờ nộp', an, `update submissions set submitted_at='2020-01-01' where id=$1`, [sAn.id]);
+await chan('An gắn file của Bình vào bài mình', an, `update submissions set files=$2 where id=$1`, [sAn.id, JSON.stringify([{ path: `${bt.id}/${binh}/x.docx` }])]);
+await chan('An xóa bài đã nộp', an, `delete from submissions where id=$1`, [sAn.id]);
+check(await n(an, `update submissions set note='Bài An sửa' where id=$1`, [sAn.id]) === 1, 'An sửa được bài của mình khi chưa chấm');
+
+// ---- File ----
+const them = (uid, b, name) => q(uid, `insert into storage.objects (bucket_id,name) values ($1,$2) returning name`, [b, name]);
+await them(binh, 'bai-nop', `${bt.id}/${binh}/bai.docx`);
+check((await q(binh, 'select 1 from storage.objects')).length === 1, 'Bình tải lên và thấy file của mình');
+check((await q(an, 'select 1 from storage.objects')).length === 0, 'An KHÔNG thấy file bài làm của Bình');
+check((await q(lan, 'select 1 from storage.objects')).length === 1, 'Cô Lan mở được file của Bình');
+await chan('An tải file vào thư mục của Bình', an, `insert into storage.objects (bucket_id,name) values ('bai-nop',$1)`, [`${bt.id}/${binh}/gia.docx`]);
+await chan('An xóa file của Bình', an, `delete from storage.objects where bucket_id='bai-nop'`);
+await them(lan, 'de-bai', `${l1.id}/de.pdf`);
+check((await q(an, `select 1 from storage.objects where bucket_id='de-bai'`)).length === 1 && !(await q(chi, `select 1 from storage.objects`)).length, 'File đề lớp 1: An xem được, Chi thì không');
+await chan('An tải file vào kho đề bài', an, `insert into storage.objects (bucket_id,name) values ('de-bai',$1)`, [`${l1.id}/gia.pdf`]);
+
+// ---- Chấm bài ----
+await q(lan, `select cham_bai($1,8.5,'Tốt',true)`, [sAn.id]);
+const [c] = await q(an, 'select grade,feedback from submissions');
+check(Number(c.grade) === 8.5 && c.feedback === 'Tốt', 'Cô Lan chấm 8.5, An xem được điểm và nhận xét');
+await chan('An sửa bài sau khi đã chấm', an, `update submissions set note='x' where id=$1`, [sAn.id]);
+await chan('Thầy Minh chấm bài lớp cô Lan', minh, `select cham_bai($1,1,'',true)`, [sBinh.id]);
+await q(lan, `select cham_bai($1,null,'Làm lại câu 2',false)`, [sAn.id]);
+check(await n(an, `update submissions set note='Đã sửa' where id=$1`, [sAn.id]) === 1, 'Cô Lan trả bài về thì An sửa lại được');
+
+// ---- Leo quyền ----
+await chan('An tạo nhóm lớp', an, `insert into classes (name) values ('Lớp giả')`);
+await chan('An tự thêm mình vào lớp 2', an, `insert into class_members (class_id,email) values ($1,'an.nguyen@gmail.com')`, [l2.id]);
+await chan('An tự cấp quyền giáo viên', an, `insert into private.teachers (email_key) values ('annguyen@gmail.com')`);
+await chan('An đọc danh sách giáo viên', an, `select * from private.teachers`);
+await chan('An sửa tên lớp', an, `update classes set name='x'`);
+await chan('An tạo cuộc họp giả', an, `insert into meetings (class_id,code) values ($1,'ZZZ999')`, [l1.id]);
+await chan('An giao bài tập', an, `insert into assignments (class_id,title) values ($1,'x')`, [l1.id]);
+await chan('Thầy Minh thêm học sinh vào lớp cô Lan', minh, `insert into class_members (class_id,email) values ($1,'x@gmail.com')`, [l1.id]);
+check((await q(an, 'select full_name from profiles')).length === 1, 'Học sinh chỉ thấy hồ sơ của mình');
+check((await q(lan, 'select 1 from profiles')).length === 4, 'Giáo viên thấy hồ sơ mình và 3 học sinh của mình');
+for (const t of ['profiles', 'classes', 'class_members', 'meetings', 'assignments', 'submissions'])
+  await chan('Chưa đăng nhập đọc bảng ' + t, null, `select * from ${t}`);
+await chan('Chưa đăng nhập gọi hàm vao_he_thong', null, `select vao_he_thong()`);
+
+// ---- Tài khoản không phải Google mạo danh email ----
+const gia = '00000000-0000-4000-8000-0000000000ff';
+await db.query(`insert into auth.users values ($1,'an.nguyen@gmail.com')`, [gia]);
+await db.query(`insert into auth.identities values ($1,'email','{"email":"an.nguyen@gmail.com"}')`, [gia]);
+check((await q(gia, 'select 1 from classes')).length === 0, 'Tài khoản tự khai email của An (không qua Google) không vào được lớp');
+await chan('Tài khoản mạo danh đăng nhập hệ thống', gia, 'select vao_he_thong()');
+
+// ---- Rời lớp, cuộc họp mới ----
+await q(lan, `insert into meetings (class_id,code) values ($1,'DEF456')`, [l1.id]);
+check((await q(an, 'select code from meetings where ended_at is null')).map(r => r.code).join() === 'DEF456', 'Mở cuộc họp mới thì cuộc họp cũ tự kết thúc');
+await q(lan, `delete from class_members where class_id=$1 and email_key='annguyen@gmail.com'`, [l1.id]);
+check((await q(an, 'select 1 from classes')).length === 0, 'Bị đưa khỏi lớp thì An không còn thấy lớp');
+await chan('An nộp bài sau khi rời lớp', an, `update submissions set note='x' where id=$1`, [sAn.id]);
+
+console.log(`\n${dat} đạt, ${hong} hỏng`);
+process.exit(hong ? 1 : 0);

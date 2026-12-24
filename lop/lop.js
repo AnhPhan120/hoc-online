@@ -1,0 +1,455 @@
+'use strict';
+/* =========================================================
+   NHÓM LỚP: đăng nhập Google → nhóm lớp → cuộc họp / bài tập / học sinh
+   Giao diện chỉ hiển thị; quyền xem và ghi do database kiểm tra (supabase/schema.sql).
+   Mọi chữ do người dùng nhập đều đưa vào bằng textNode nên không chạy được mã lạ.
+   ========================================================= */
+const sb = supabase.createClient(LOP_CONFIG.url, LOP_CONFIG.key, { auth: { flowType: 'pkce' } });
+const MAX_FILE = 20 * 1024 * 1024, MAX_FILES = 10;
+const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0 };
+const app = document.getElementById('app');
+
+/* ---------- Tiện ích ---------- */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el[k] = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c);
+  return el;
+}
+let toastT;
+function toast(t) {
+  const el = document.getElementById('toast');
+  el.textContent = t; el.classList.remove('hidden');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 4000);
+}
+function loi(e) {
+  const m = String((e && e.message) || e);
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Không kết nối được. Kiểm tra Internet rồi thử lại.';
+  if (/schema cache|does not exist/i.test(m)) return 'Database chưa có bảng. Cần chạy file supabase/schema.sql trong SQL Editor.';
+  if (/row-level security|permission denied/i.test(m)) return 'Bạn không có quyền làm việc này.';
+  if (/maximum allowed size/i.test(m)) return 'File quá lớn (tối đa 20 MB).';
+  return m;
+}
+async function run(p) { const { data, error } = await p; if (error) throw error; return data; }
+// Chạy việc khi bấm nút: khóa nút để không bấm 2 lần, có lỗi thì báo
+function act(fn, errEl) {
+  return async ev => {
+    if (ev) ev.preventDefault();
+    const form = ev && ev.currentTarget;
+    const btn = form && form.tagName === 'FORM' ? form.querySelector('[type=submit]') : form;
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    if (errEl) errEl.textContent = '';
+    try { await fn(); }
+    catch (e) { console.warn(e); if (errEl) errEl.textContent = loi(e); else toast(loi(e)); }
+    finally { if (btn) btn.disabled = false; }
+  };
+}
+const fmt = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const so = g => String(Number(g)).replace('.', ',');
+const mau = s => `hsl(${[...s].reduce((a, c) => (a * 31 + c.codePointAt(0) * 47) % 360, 7)} 48% 42%)`;
+const chuDau = s => { const w = s.trim().split(/\s+/); return ((w.length > 1 ? w[w.length - 2][0] : '') + w[w.length - 1][0]).toUpperCase(); };
+const avatar = (s, tron) => h('span', { class: 'av' + (tron ? ' r' : ''), style: 'background:' + mau(s), 'aria-hidden': 'true' }, chuDau(s));
+const laGV = () => st.cls && st.cls.teacher_id === st.me.id;
+
+/* ---------- File ---------- */
+async function taiLen(bucket, prefix, files) {
+  const xong = [];
+  try {
+    for (const f of files) {
+      const ext = (f.name.match(/\.([A-Za-z0-9]{1,8})$/) || [])[1];
+      const path = prefix + crypto.randomUUID() + (ext ? '.' + ext.toLowerCase() : '');
+      await run(sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' }));
+      xong.push({ name: f.name.slice(0, 200), size: f.size, path });
+    }
+    return xong;
+  } catch (e) { await xoaFile(bucket, xong); throw e; }
+}
+async function xoaFile(bucket, files) {
+  if (files.length) await sb.storage.from(bucket).remove(files.map(f => f.path)).catch(() => {});
+}
+async function taiVe(bucket, f) {
+  const { signedUrl } = await run(sb.storage.from(bucket).createSignedUrl(f.path, 60, { download: f.name }));
+  const a = h('a', { href: signedUrl, download: f.name });
+  document.body.append(a); a.click(); a.remove();
+}
+function dsFile(bucket, files) {
+  if (!files.length) return null;
+  return h('div', { class: 'files' }, files.map(f => h('span', { class: 'file' }, '📎',
+    h('button', { class: 'n', type: 'button', title: 'Tải về ' + f.name, onclick: act(() => taiVe(bucket, f)) }, String(f.name)),
+    h('small', { class: 'muted' }, size(f.size || 0)))));
+}
+// Ô chọn file: giữ lại file cũ, thêm file mới, bỏ từng file
+function chonFile(cu) {
+  const moi = [], giu = [...cu], box = h('div', { class: 'files' });
+  const ve = () => box.replaceChildren(...[[giu, false], [moi, true]].flatMap(([ds]) => ds.map(f => h('span', { class: 'file' }, '📎',
+    h('span', { class: 'n' }, f.name), h('small', { class: 'muted' }, size(f.size || 0)),
+    h('button', { type: 'button', 'aria-label': 'Bỏ file ' + f.name, onclick: () => { ds.splice(ds.indexOf(f), 1); ve(); } }, '✕')))));
+  const inp = h('input', { type: 'file', multiple: true, class: 'hidden', onchange: () => {
+    for (const f of inp.files) {
+      if (f.size > MAX_FILE) toast(`"${f.name}" lớn hơn 20 MB nên không thêm được.`);
+      else if (giu.length + moi.length >= MAX_FILES) { toast(`Tối đa ${MAX_FILES} file.`); break; }
+      else moi.push(f);
+    }
+    inp.value = ''; ve();
+  } });
+  ve();
+  return { el: h('div', {}, h('button', { type: 'button', class: 'btn sm', onclick: () => inp.click() }, '+ Thêm file'), inp, box),
+    giu, moi, bo: () => cu.filter(f => !giu.includes(f)) };
+}
+
+/* ---------- Hộp thoại ---------- */
+function hop(title, ...kids) {
+  const d = h('dialog', { 'aria-label': title, onclose: () => d.remove() }, h('h2', {}, title), ...kids);
+  document.body.append(d); d.showModal();
+  return d;
+}
+const nutHuy = () => h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Hủy');
+
+/* ---------- Đăng nhập ---------- */
+function veDangNhap(msg) {
+  const err = h('p', { class: 'err', role: 'alert' }, msg || '');
+  app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'box' },
+    h('h1', {}, 'Nhóm lớp của bạn'),
+    h('p', { class: 'muted' }, 'Vào cuộc họp, xem bài tập và nộp bài.'),
+    h('button', { class: 'btn gg', id: 'dangNhap', onclick: act(async () => {
+      await run(sb.auth.signInWithOAuth({ provider: 'google',
+        options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
+    }, err) }, 'Đăng nhập bằng Google'),
+    err,
+    h('small', {}, 'Học sinh dùng đúng Gmail đã đưa cho giáo viên.'))));
+}
+
+/* ---------- Khung chính ---------- */
+async function taiLop() {
+  st.classes = await run(sb.from('classes').select('id,name,teacher_id,teacher_name,created_at').order('created_at'));
+  await taiHop();
+}
+async function taiHop() {
+  const ds = await run(sb.from('meetings').select('id,class_id,title,code,started_at,ended_at,dang_mo')
+    .is('ended_at', null).order('started_at', { ascending: false }));
+  st.live = {};
+  for (const m of ds) if (m.dang_mo) st.live[m.class_id] = st.live[m.class_id] || m;
+}
+function veNav() {
+  const box = document.getElementById('dsLop'); if (!box) return;
+  box.replaceChildren(...st.classes.map(c => h('button', { class: 'cls' + (st.cls && st.cls.id === c.id ? ' sel' : ''), 'data-lop': c.id,
+    onclick: () => moLop(c.id, 'hop') }, avatar(c.name),
+    h('span', { class: 'two' }, h('b', {}, c.name), h('small', {}, c.teacher_id === st.me.id ? 'Bạn là giáo viên' : c.teacher_name)),
+    st.live[c.id] ? h('span', { class: 'live', title: 'Đang có cuộc họp' }, 'Họp') : null)));
+}
+function veKhung() {
+  app.replaceChildren(h('div', { class: 'shell' },
+    h('nav', { class: 'nav', 'aria-label': 'Nhóm lớp' },
+      h('div', { class: 'row' }, h('h2', {}, 'Nhóm lớp'),
+        st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm') : null),
+      h('div', { class: 'list', id: 'dsLop' }),
+      h('div', { class: 'me' }, avatar(st.me.full_name, true),
+        h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
+        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; }) }, 'Thoát'))),
+    h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }))));
+  veNav();
+}
+const noiDung = () => document.getElementById('noiDung');
+
+function moLop(id, tab, bai) {
+  st.cls = st.classes.find(c => c.id === id) || null;
+  st.tab = tab || 'hop'; st.bai = bai || null;
+  if (st.tab === 'hs' && !laGV()) st.tab = 'hop';
+  history.replaceState(null, '', location.pathname + (st.cls ? `#${st.cls.id}/${st.tab}${st.bai ? '/' + st.bai : ''}` : ''));
+  veNav();
+  return veLop();
+}
+async function veLop() {
+  const seq = ++st.seq, root = noiDung(); if (!root) return;
+  if (!st.cls) {
+    root.replaceChildren(h('div', { class: 'empty', id: 'trong' }, st.me.is_teacher
+      ? 'Chưa có nhóm lớp nào. Bấm "+ Tạo nhóm" để tạo nhóm lớp đầu tiên.'
+      : `Bạn chưa ở nhóm lớp nào. Nhờ giáo viên thêm ${st.me.email} vào nhóm lớp.`));
+    return;
+  }
+  const than = h('div', { id: 'than' }, h('p', { class: 'muted' }, 'Đang tải…'));
+  const tabs = [['hop', 'Cuộc họp'], ['bt', 'Bài tập']].concat(laGV() ? [['hs', 'Học sinh']] : []);
+  root.replaceChildren(
+    h('div', { class: 'head' }, avatar(st.cls.name), h('div', { class: 'grow' }, h('h1', {}, st.cls.name),
+      h('p', { class: 'muted' }, 'Giáo viên: ' + st.cls.teacher_name)),
+      laGV() ? h('button', { class: 'btn sm', onclick: hopSuaLop }, 'Sửa nhóm') : null),
+    h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, t))),
+    than);
+  try {
+    const el = await (st.bai ? veBai() : st.tab === 'bt' ? veDsBai() : st.tab === 'hs' ? veHocSinh() : veHop());
+    if (seq === st.seq) than.replaceChildren(...[el].flat(Infinity).filter(Boolean));     // người dùng chưa chuyển sang trang khác
+  } catch (e) {
+    console.warn(e);
+    if (seq === st.seq) than.replaceChildren(h('p', { class: 'err' }, loi(e)), h('button', { class: 'btn sm', onclick: veLop }, 'Thử lại'));
+  }
+}
+
+/* ---------- Nhóm lớp ---------- */
+function hopTaoLop() {
+  const ten = h('input', { class: 'field', id: 'tenLop', maxlength: 80, required: true, placeholder: 'VD: Nhóm lớp 1' }), err = h('p', { class: 'err' });
+  const d = hop('Tạo nhóm lớp', h('form', { onsubmit: act(async () => {
+    const [c] = await run(sb.from('classes').insert({ name: ten.value.trim() }).select('id'));
+    d.close(); await taiLop(); await moLop(c.id, 'hs');
+  }, err) }, h('label', { class: 'l', for: 'tenLop' }, 'Tên nhóm lớp'), ten, err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Tạo nhóm'))));
+}
+function hopSuaLop() {
+  const c = st.cls, ten = h('input', { class: 'field', id: 'tenLop', maxlength: 80, required: true, value: c.name }), err = h('p', { class: 'err' });
+  const d = hop('Sửa nhóm lớp', h('form', { onsubmit: act(async () => {
+    await run(sb.from('classes').update({ name: ten.value.trim() }).eq('id', c.id));
+    d.close(); await taiLop(); await moLop(c.id, st.tab, st.bai);
+  }, err) }, h('label', { class: 'l', for: 'tenLop' }, 'Tên nhóm lớp'), ten, err,
+    h('div', { class: 'foot' },
+      h('button', { type: 'button', class: 'btn danger', style: 'margin-right:auto', onclick: act(async () => {
+        if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài nộp và điểm của nhóm sẽ mất, không khôi phục được.`)) return;
+        const bai = await run(sb.from('assignments').select('id,files').eq('class_id', c.id));
+        await xoaFileBai(bai);
+        await run(sb.from('classes').delete().eq('id', c.id));
+        d.close(); await taiLop(); await moLop((st.classes[0] || {}).id);
+      }, err) }, 'Xóa nhóm'), nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu'))));
+}
+
+/* ---------- Tab Học sinh (giáo viên) ---------- */
+async function taiHocSinh(lop) {
+  const [mem, prof] = await Promise.all([
+    run(sb.from('class_members').select('email,email_key').eq('class_id', lop).order('added_at')),
+    run(sb.from('profiles').select('id,email_key,full_name'))]);
+  const by = new Map(prof.map(p => [p.email_key, p]));
+  return mem.map(m => ({ ...m, id: (by.get(m.email_key) || {}).id, ten: (by.get(m.email_key) || {}).full_name }));
+}
+async function veHocSinh() {
+  const lop = st.cls.id, ds = await taiHocSinh(lop);
+  const o = h('textarea', { class: 'field', id: 'themEmail', placeholder: 'an@gmail.com\nbinh@gmail.com' }), err = h('p', { class: 'err' });
+  return [
+    h('form', { class: 'card', onsubmit: act(async () => {
+      const nhap = [...new Set(o.value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+      const sai = nhap.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (!nhap.length) throw new Error('Nhập ít nhất một Gmail.');
+      if (sai.length) throw new Error('Email chưa đúng: ' + sai.join(', '));
+      let them = 0;
+      for (const email of nhap) {
+        const { error } = await sb.from('class_members').insert({ class_id: lop, email });
+        if (!error) them++; else if (error.code !== '23505') throw error;           // 23505 = đã có trong nhóm
+      }
+      toast(`Đã thêm ${them} học sinh` + (them < nhap.length ? `, ${nhap.length - them} người đã có sẵn.` : '.'));
+      await veLop();
+    }, err) }, h('h3', {}, 'Thêm học sinh'),
+      h('label', { class: 'l', for: 'themEmail' }, 'Gmail của học sinh, mỗi dòng một người (dán cả danh sách được)'), o, err,
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', type: 'submit' }, 'Thêm vào nhóm'))),
+    h('p', { class: 'sec' }, `Học sinh trong nhóm (${ds.length})`),
+    ds.length ? ds.map(m => h('div', { class: 'item', 'data-hs': m.email }, avatar(m.ten || m.email, true),
+      h('span', { class: 'two' }, h('b', {}, m.ten || m.email), h('small', {}, m.ten ? m.email : 'Chưa đăng nhập lần nào')),
+      h('button', { class: 'btn sm', onclick: act(async () => {
+        if (!confirm(`Đưa ${m.ten || m.email} ra khỏi nhóm? Bài đã nộp vẫn được giữ.`)) return;
+        await run(sb.from('class_members').delete().eq('class_id', lop).eq('email_key', m.email_key));
+        await veLop();
+      }) }, 'Đưa ra khỏi nhóm')))
+      : h('div', { class: 'empty' }, 'Nhóm chưa có học sinh. Dán Gmail của các em vào ô ở trên.')];
+}
+
+/* ---------- Tab Cuộc họp ---------- */
+function moPhong(url) {
+  try { localStorage.setItem('lophoc-name', st.me.full_name.slice(0, 30)); } catch (e) {}      // điền sẵn tên thật ở phòng họp
+  window.open(url, '_blank');
+}
+function theHop() {
+  const m = st.live[st.cls.id];
+  if (m) return h('div', { class: 'card on', id: 'hopMo' }, h('div', { class: 'row' },
+    h('div', { class: 'grow' }, h('span', { class: 'live' }, 'Đang diễn ra'), h('h3', { style: 'margin-top:8px' }, m.title),
+      h('p', { class: 'muted' }, 'Bắt đầu lúc ' + fmt(m.started_at))),
+    laGV() ? h('button', { class: 'btn danger', onclick: act(async () => {
+      if (!confirm('Đánh dấu cuộc họp này đã kết thúc? Dùng khi bạn đã lỡ đóng tab phòng họp.')) return;
+      await run(sb.from('meetings').update({ ended_at: new Date().toISOString() }).eq('id', m.id));
+      await taiHop(); veNav(); await veLop();
+    }) }, 'Đánh dấu kết thúc')
+      : h('button', { class: 'btn primary', id: 'thamGia', onclick: () => moPhong('../#' + m.code) }, 'Tham gia')));
+  if (!laGV()) return h('div', { class: 'empty', id: 'hopTrong' }, 'Hiện không có cuộc họp. Khi giáo viên bắt đầu, nút Tham gia sẽ hiện ở đây.');
+  const ten = h('input', { class: 'field', id: 'tenHop', maxlength: 120, placeholder: 'VD: Ôn tập chương 1' });
+  return h('form', { class: 'card', id: 'taoHop', onsubmit: e => {
+    e.preventDefault();
+    moPhong(`../?chu-tri&lop=${st.cls.id}&ten=${encodeURIComponent(ten.value.trim() || 'Buổi học')}`);
+  } }, h('h3', {}, 'Bắt đầu cuộc họp cho nhóm này'),
+    h('label', { class: 'l', for: 'tenHop' }, 'Tên buổi học (không bắt buộc)'),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, ten), h('button', { class: 'btn primary', type: 'submit' }, 'Tạo cuộc họp')),
+    h('p', { class: 'muted', style: 'margin-top:10px;font-size:13px' }, 'Phòng họp mở ở tab mới. Tạo phòng xong là học sinh trong nhóm thấy nút Tham gia.'));
+}
+async function veHop() {
+  const cu = (await run(sb.from('meetings').select('id,title,started_at,ended_at,dang_mo').eq('class_id', st.cls.id)
+    .order('started_at', { ascending: false }).limit(20))).filter(m => !m.dang_mo);
+  return [h('div', { id: 'oHop' }, theHop()),
+    cu.length ? h('p', { class: 'sec' }, 'Các buổi trước') : null,
+    ...cu.map(m => h('div', { class: 'item' }, h('span', { class: 'two' }, h('b', {}, m.title), h('small', {}, fmt(m.started_at)))))].filter(Boolean);
+}
+
+/* ---------- Tab Bài tập ---------- */
+const treHan = (b, s) => b.due_at && new Date(s ? s.submitted_at : Date.now()) > new Date(b.due_at);
+function nhanBai(b, s) {
+  if (s && s.graded_at) return h('span', { class: 'chip g' }, 'Đã chấm: ' + so(s.grade));
+  if (s && s.feedback) return h('span', { class: 'chip a' }, 'Cần sửa lại');
+  if (s) return h('span', { class: 'chip ' + (treHan(b, s) ? 'a' : 'b') }, treHan(b, s) ? 'Nộp trễ' : 'Đã nộp');
+  return h('span', { class: 'chip ' + (treHan(b) ? 'r' : '') }, treHan(b) ? 'Quá hạn, chưa nộp' : 'Chưa nộp');
+}
+async function veDsBai() {
+  const ds = await run(sb.from('assignments').select('id,title,due_at,created_at').eq('class_id', st.cls.id).order('created_at', { ascending: false }));
+  const nop = ds.length ? await run(sb.from('submissions').select('id,assignment_id,submitted_at,grade,feedback,graded_at').in('assignment_id', ds.map(b => b.id))) : [];
+  const gv = laGV();
+  return [
+    gv ? h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'giaoBai', onclick: () => hopBai() }, '+ Giao bài tập')) : null,
+    ...ds.map(b => {
+      const cua = nop.filter(s => s.assignment_id === b.id), cho = cua.filter(s => !s.graded_at).length;
+      return h('button', { class: 'item', 'data-bai': b.id, onclick: () => moLop(st.cls.id, 'bt', b.id) },
+        h('span', { class: 'two' }, h('b', {}, b.title), h('small', {}, b.due_at ? 'Hạn nộp: ' + fmt(b.due_at) : 'Không đặt hạn nộp')),
+        gv ? h('span', { class: 'chip ' + (cho ? 'b' : '') }, `${cua.length} bài nộp` + (cho ? `, ${cho} chưa chấm` : '')) : nhanBai(b, cua[0]));
+    }),
+    ds.length ? null : h('div', { class: 'empty' }, gv ? 'Chưa giao bài tập nào cho nhóm này.' : 'Giáo viên chưa giao bài tập nào.')].filter(Boolean);
+}
+const sangLocal = t => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+function hopBai(b) {
+  const lop = st.cls.id, err = h('p', { class: 'err' }), cf = chonFile(b ? b.files : []);
+  const ten = h('input', { class: 'field', id: 'btTen', maxlength: 150, required: true, value: b ? b.title : '' });
+  const nd = h('textarea', { class: 'field', id: 'btNoiDung', maxlength: 10000, rows: 6 }); nd.value = b ? b.body : '';
+  const han = h('input', { class: 'field', id: 'btHan', type: 'datetime-local', value: b && b.due_at ? sangLocal(b.due_at) : '' });
+  const d = hop(b ? 'Sửa bài tập' : 'Giao bài cho ' + st.cls.name, h('form', { onsubmit: act(async () => {
+    const moi = await taiLen('de-bai', lop + '/', cf.moi);
+    const dl = { title: ten.value.trim(), body: nd.value.trim(), due_at: han.value ? new Date(han.value).toISOString() : null, files: [...cf.giu, ...moi] };
+    let id = b && b.id;
+    try {
+      if (b) await run(sb.from('assignments').update(dl).eq('id', b.id));
+      else id = (await run(sb.from('assignments').insert({ class_id: lop, ...dl }).select('id')))[0].id;
+    } catch (e) { await xoaFile('de-bai', moi); throw e; }
+    await xoaFile('de-bai', cf.bo());
+    d.close(); toast(b ? 'Đã lưu bài tập.' : 'Đã giao bài cho cả nhóm.'); await moLop(lop, 'bt', b ? id : null);
+  }, err) }, h('label', { class: 'l', for: 'btTen' }, 'Tên bài'), ten,
+    h('label', { class: 'l', for: 'btNoiDung' }, 'Nội dung / yêu cầu'), nd,
+    h('label', { class: 'l', for: 'btHan' }, 'Hạn nộp (không bắt buộc, nộp sau hạn sẽ ghi "Nộp trễ")'), han,
+    h('label', { class: 'l' }, 'File đề bài'), cf.el, err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, b ? 'Lưu' : 'Giao bài'))));
+}
+async function xoaFileBai(ds) {
+  if (!ds.length) return;
+  const nop = await run(sb.from('submissions').select('files').in('assignment_id', ds.map(b => b.id)));
+  await xoaFile('bai-nop', nop.flatMap(s => s.files));
+  await xoaFile('de-bai', ds.flatMap(b => b.files));
+}
+async function veBai() {
+  const [b] = await run(sb.from('assignments').select('*').eq('id', st.bai).eq('class_id', st.cls.id));
+  const ve = h('button', { class: 'btn sm', onclick: () => moLop(st.cls.id, 'bt') }, '← Tất cả bài tập');
+  if (!b) return [ve, h('div', { class: 'empty', style: 'margin-top:14px' }, 'Bài tập này không còn nữa.')];
+  const de = h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, b.title),
+    h('p', { class: 'muted' }, b.due_at ? 'Hạn nộp: ' + fmt(b.due_at) : 'Không đặt hạn nộp'),
+    b.body ? h('p', { class: 'pre', style: 'margin-top:12px' }, b.body) : null, dsFile('de-bai', b.files),
+    laGV() ? h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => hopBai(b) }, 'Sửa bài'),
+      h('button', { class: 'btn sm danger', onclick: act(async () => {
+        if (!confirm(`Xóa bài "${b.title}"?\nBài nộp và điểm của bài này cũng mất, không khôi phục được.`)) return;
+        await xoaFileBai([b]);
+        await run(sb.from('assignments').delete().eq('id', b.id));
+        await moLop(st.cls.id, 'bt');
+      }) }, 'Xóa bài')) : null);
+  return [ve, de, ...(laGV() ? await veChamBai(b) : await veNopBai(b))];
+}
+
+/* ----- Học sinh nộp bài ----- */
+async function veNopBai(b) {
+  const [s] = await run(sb.from('submissions').select('*').eq('assignment_id', b.id).eq('student_id', st.me.id));
+  if (s && s.graded_at) return [h('div', { class: 'card', id: 'daCham' }, h('p', { class: 'muted' }, 'Điểm của bạn'), h('p', { class: 'grade' }, so(s.grade) + ' / 10'),
+    s.feedback ? h('p', { class: 'pre' }, 'Nhận xét: ' + s.feedback) : null),
+    h('div', { class: 'card' }, h('h3', {}, 'Bài bạn đã nộp'), h('p', { class: 'muted' }, 'Nộp lúc ' + fmt(s.submitted_at)),
+      s.note ? h('p', { class: 'pre', style: 'margin-top:10px' }, s.note) : null, dsFile('bai-nop', s.files))];
+  const err = h('p', { class: 'err' }), cf = chonFile(s ? s.files : []);
+  const nd = h('textarea', { class: 'field', id: 'baiLam', maxlength: 10000, rows: 7, placeholder: 'Viết bài làm ở đây, hoặc thêm file bên dưới' }); nd.value = s ? s.note : '';
+  return [h('form', { class: 'card', id: 'nopBai', onsubmit: act(async () => {
+    if (!nd.value.trim() && !cf.giu.length && !cf.moi.length) throw new Error('Viết bài làm hoặc thêm ít nhất một file rồi hãy nộp.');
+    const moi = await taiLen('bai-nop', `${b.id}/${st.me.id}/`, cf.moi);
+    try {
+      const dl = { note: nd.value.trim(), files: [...cf.giu, ...moi] };
+      const r = s ? await run(sb.from('submissions').update(dl).eq('id', s.id).select('id'))
+        : await run(sb.from('submissions').insert({ assignment_id: b.id, ...dl }).select('id'));
+      if (!r.length) throw new Error('Bài đã được chấm nên không nộp lại được. Tải lại trang để xem điểm.');
+    } catch (e) { await xoaFile('bai-nop', moi); throw e; }
+    await xoaFile('bai-nop', cf.bo());
+    toast(s ? 'Đã nộp lại bài.' : 'Đã nộp bài.'); await veLop();
+  }, err) }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Bài làm của bạn'), nhanBai(b, s)),
+    s ? h('p', { class: 'muted' }, 'Nộp lúc ' + fmt(s.submitted_at) + '. Bạn sửa và nộp lại được cho tới khi giáo viên chấm.') : null,
+    s && s.feedback ? h('p', { class: 'pre', style: 'margin-top:8px;color:var(--amber)' }, 'Giáo viên nhắn: ' + s.feedback) : null,
+    h('label', { class: 'l', for: 'baiLam' }, 'Bài làm'), nd, h('label', { class: 'l' }, 'File bài làm (tối đa 20 MB mỗi file)'), cf.el, err,
+    h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn primary', type: 'submit' }, s ? 'Nộp lại' : 'Nộp bài'),
+      h('small', { class: 'muted' }, 'Chỉ bạn và giáo viên xem được bài này.')))];
+}
+
+/* ----- Giáo viên chấm bài ----- */
+async function veChamBai(b) {
+  const [hs, nop] = await Promise.all([taiHocSinh(st.cls.id), run(sb.from('submissions').select('*').eq('assignment_id', b.id))]);
+  const dong = hs.map(m => ({ ten: m.ten || m.email, phu: m.ten ? m.email : 'Chưa đăng nhập lần nào', s: m.id && nop.find(s => s.student_id === m.id) }));
+  for (const s of nop) if (!hs.some(m => m.id === s.student_id)) dong.push({ ten: 'Học sinh đã rời nhóm', phu: '', s });
+  return [h('p', { class: 'sec' }, `Đã nộp ${nop.length}/${dong.length} học sinh`),
+    ...dong.map(d => h(d.s ? 'button' : 'div', { class: 'item', 'data-nop': d.phu, onclick: d.s ? () => hopCham(b, d.s, d.ten) : null }, avatar(d.ten, true),
+      h('span', { class: 'two' }, h('b', {}, d.ten), h('small', {}, d.s ? 'Nộp lúc ' + fmt(d.s.submitted_at) : d.phu)), nhanBai(b, d.s)))];
+}
+function hopCham(b, s, ten) {
+  const err = h('p', { class: 'err' });
+  const diem = h('input', { class: 'field', id: 'diem', inputmode: 'decimal', style: 'max-width:120px', value: s.grade != null ? so(s.grade) : '' });
+  const nx = h('textarea', { class: 'field', id: 'nhanXet', maxlength: 5000 }); nx.value = s.feedback;
+  const luu = async (xong, g) => {
+    await run(sb.rpc('cham_bai', { p_id: s.id, p_grade: g, p_feedback: nx.value.trim(), p_done: xong }));
+    d.close(); toast(xong ? 'Đã lưu điểm của ' + ten + '.' : 'Đã trả bài để ' + ten + ' sửa lại.'); await veLop();
+  };
+  const d = hop('Bài của ' + ten, h('p', { class: 'muted' }, 'Nộp lúc ' + fmt(s.submitted_at) + (treHan(b, s) ? ' (trễ hạn)' : '')),
+    s.note ? h('p', { class: 'pre card', style: 'margin:14px 0 0;background:var(--bg2)' }, s.note) : null, dsFile('bai-nop', s.files),
+    h('form', { onsubmit: act(async () => {
+      const t = diem.value.trim().replace(',', '.'), g = Number(t);
+      if (!t || !(g >= 0 && g <= 10)) throw new Error('Điểm phải là số từ 0 đến 10, ví dụ 8,5.');
+      await luu(true, Math.round(g * 100) / 100);
+    }, err) }, h('label', { class: 'l', for: 'diem' }, 'Điểm (0 đến 10)'), diem, h('label', { class: 'l', for: 'nhanXet' }, 'Nhận xét'), nx, err,
+      h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', style: 'margin-right:auto', onclick: act(async () => {
+        if (!nx.value.trim()) throw new Error('Ghi vào ô Nhận xét điều cần sửa trước khi trả bài.');
+        await luu(false, null);
+      }, err) }, 'Trả bài để sửa lại'), nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu điểm'))));
+}
+
+/* ---------- Tự cập nhật: 10 giây một lần khi đang xem trang ---------- */
+async function capNhat() {
+  if (!st.me || document.hidden || document.querySelector('dialog')) return;
+  try {
+    const cu = JSON.stringify([st.classes, st.live]);
+    await taiLop();
+    if (!st.me) return;
+    if (cu !== JSON.stringify([st.classes, st.live])) {
+      const con = st.cls && st.classes.find(c => c.id === st.cls.id);
+      if (!con) return moLop((st.classes[0] || {}).id);
+      st.cls = con; veNav();
+      if (st.tab === 'hop') return veLop();
+    }
+    // Danh sách bài tập và bảng bài nộp cập nhật luôn; trang đang gõ bài làm thì không đụng tới
+    if (st.tab === 'bt' && st.cls && (!st.bai || laGV())) await veLopLang();
+  } catch (e) { console.warn('Chưa cập nhật được:', e); }
+}
+async function veLopLang() {
+  const seq = st.seq, than = document.getElementById('than');
+  const el = await (st.bai ? veBai() : veDsBai());
+  if (seq === st.seq && than && !document.querySelector('dialog')) than.replaceChildren(...el.flat(Infinity));
+}
+setInterval(capNhat, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) capNhat(); });
+
+/* ---------- Khởi động ---------- */
+(async () => {
+  const loiVe = new URLSearchParams(location.search).get('error_description');
+  try {
+    const { session } = await run(sb.auth.getSession());
+    if (!session) return veDangNhap(loiVe ? 'Đăng nhập chưa thành công: ' + loiVe : '');
+    st.me = await run(sb.rpc('vao_he_thong'));
+    veKhung();
+    const [lop, tab, bai] = location.hash.slice(1).split('/');
+    await taiLop();
+    await moLop((st.classes.find(c => c.id === lop) || st.classes[0] || {}).id, st.classes.some(c => c.id === lop) ? tab : 'hop', st.classes.some(c => c.id === lop) ? bai : null);
+  } catch (e) { console.warn(e); st.me = null; veDangNhap(loi(e)); }
+})();

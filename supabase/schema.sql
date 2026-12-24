@@ -1,0 +1,362 @@
+-- =====================================================================
+--  LỚP HỌC P2P – cơ sở dữ liệu cho phần nhóm lớp, cuộc họp và bài tập
+--  Cách dùng: Supabase → SQL Editor → New query → dán TOÀN BỘ file → Run.
+--  Chạy lại nhiều lần không mất dữ liệu.
+--
+--  Nguyên tắc bảo mật (do database kiểm tra, không phụ thuộc giao diện web):
+--   * Chưa đăng nhập        → không đọc / ghi được gì.
+--   * Học sinh              → chỉ thấy nhóm lớp có mình, và CHỈ bài nộp của chính mình.
+--   * Giáo viên             → chỉ quản lý nhóm lớp do mình tạo.
+--   * Quyền giáo viên       → chỉ cấp được trong SQL Editor (xem file cap-quyen-giao-vien.sql).
+-- =====================================================================
+
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+
+-- Chuẩn hóa email để so khớp: Gmail coi a.b@gmail.com và ab@gmail.com là một
+create or replace function private.email_key(e text) returns text
+language sql immutable set search_path = '' as $$
+  select case
+    when split_part(lower(trim(e)), '@', 2) in ('gmail.com', 'googlemail.com')
+      then replace(split_part(split_part(lower(trim(e)), '@', 1), '+', 1), '.', '') || '@gmail.com'
+    else lower(trim(e))
+  end
+$$;
+
+-- ---------- Bảng ----------
+create table if not exists private.teachers (
+  email_key text primary key,
+  added_at  timestamptz not null default now()
+);
+
+create table if not exists public.profiles (
+  id        uuid primary key references auth.users (id) on delete cascade,
+  email     text not null,
+  email_key text not null,
+  full_name text not null
+);
+
+create table if not exists public.classes (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null check (char_length(trim(name)) between 1 and 80),
+  teacher_id   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  teacher_name text not null default '',
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.class_members (
+  class_id  uuid not null references public.classes (id) on delete cascade,
+  email     text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(email) <= 200),
+  email_key text not null default '',
+  added_at  timestamptz not null default now(),
+  primary key (class_id, email_key)
+);
+create index if not exists class_members_key on public.class_members (email_key);
+
+create table if not exists public.meetings (
+  id         uuid primary key default gen_random_uuid(),
+  class_id   uuid not null references public.classes (id) on delete cascade,
+  title      text not null default 'Buổi học' check (char_length(title) between 1 and 120),
+  code       text not null check (code ~ '^[A-Z0-9]{6}$'),
+  started_at timestamptz not null default now(),
+  last_seen  timestamptz not null default now(),
+  ended_at   timestamptz
+);
+create index if not exists meetings_class on public.meetings (class_id, started_at desc);
+
+create table if not exists public.assignments (
+  id         uuid primary key default gen_random_uuid(),
+  class_id   uuid not null references public.classes (id) on delete cascade,
+  title      text not null check (char_length(trim(title)) between 1 and 150),
+  body       text not null default '' check (char_length(body) <= 10000),
+  files      jsonb not null default '[]',
+  due_at     timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists assignments_class on public.assignments (class_id, created_at desc);
+
+create table if not exists public.submissions (
+  id            uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  student_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  note          text not null default '' check (char_length(note) <= 10000),
+  files         jsonb not null default '[]',
+  submitted_at  timestamptz not null default now(),
+  grade         numeric(4, 2) check (grade between 0 and 10),
+  feedback      text not null default '' check (char_length(feedback) <= 5000),
+  graded_at     timestamptz,
+  unique (assignment_id, student_id)
+);
+
+-- ---------- Hàm kiểm tra quyền (đặt ở schema private, web không gọi trực tiếp được) ----------
+-- Chỉ tin email do Google xác nhận, không tin email người dùng tự khai.
+create or replace function private.my_key() returns text
+language sql stable security definer set search_path = '' as $$
+  select private.email_key(i.identity_data ->> 'email')
+  from auth.identities i
+  where i.user_id = auth.uid() and i.provider = 'google'
+  limit 1
+$$;
+
+create or replace function private.is_teacher() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.teachers t where t.email_key = private.my_key())
+$$;
+
+create or replace function private.owns_class(c uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.classes k where k.id = c and k.teacher_id = auth.uid())
+$$;
+
+create or replace function private.in_class(c uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.class_members m where m.class_id = c and m.email_key = private.my_key())
+$$;
+
+create or replace function private.owns_assignment(a uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.assignments x where x.id = a and private.owns_class(x.class_id))
+$$;
+
+-- Học sinh còn được nộp / sửa bài: đang ở trong nhóm lớp và bài chưa bị chấm
+create or replace function private.can_submit(a uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.assignments x where x.id = a and private.in_class(x.class_id))
+     and not exists (select 1 from public.submissions s
+                     where s.assignment_id = a and s.student_id = auth.uid() and s.graded_at is not null)
+$$;
+
+create or replace function private.teaches_student(k text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.class_members m where m.email_key = k and private.owns_class(m.class_id))
+$$;
+
+-- Chuyển chữ thành uuid, sai định dạng thì trả về null (dùng cho đường dẫn file)
+create or replace function private.to_uuid(t text) returns uuid
+language sql immutable set search_path = '' as $$
+  select case when t ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then t::uuid end
+$$;
+
+revoke all on all functions in schema private from public;
+grant execute on all functions in schema private to authenticated;
+
+-- ---------- Tự điền dữ liệu, không cho web tự khai ----------
+create or replace function private.on_class() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.teacher_name := coalesce((select p.full_name from public.profiles p where p.id = new.teacher_id), '');
+  return new;
+end $$;
+drop trigger if exists on_class on public.classes;
+create trigger on_class before insert on public.classes for each row execute function private.on_class();
+
+create or replace function private.on_member() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.email := lower(trim(new.email));
+  new.email_key := private.email_key(new.email);
+  return new;
+end $$;
+drop trigger if exists on_member on public.class_members;
+create trigger on_member before insert or update on public.class_members for each row execute function private.on_member();
+
+-- Mỗi nhóm lớp chỉ có 1 cuộc họp đang mở: mở cuộc họp mới thì cuộc họp cũ tự kết thúc
+create or replace function private.on_meeting() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.meetings set ended_at = now() where class_id = new.class_id and ended_at is null;
+  return new;
+end $$;
+drop trigger if exists on_meeting on public.meetings;
+create trigger on_meeting before insert on public.meetings for each row execute function private.on_meeting();
+
+create or replace function private.files_ok(f jsonb, prefix text) returns boolean
+language sql immutable set search_path = '' as $$
+  select jsonb_typeof(f) = 'array' and jsonb_array_length(f) <= 10
+     and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(f) = 'array' then f else '[]' end) x
+                     where not coalesce(starts_with(x ->> 'path', prefix), false))
+$$;
+
+create or replace function private.on_submission() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.files_ok(new.files, new.assignment_id || '/' || new.student_id || '/') then
+    raise exception 'Danh sách file không hợp lệ';
+  end if;
+  -- Giờ nộp luôn lấy theo đồng hồ của máy chủ, học sinh không sửa được
+  if tg_op = 'INSERT' or new.note is distinct from old.note or new.files is distinct from old.files then
+    new.submitted_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists on_submission on public.submissions;
+create trigger on_submission before insert or update on public.submissions for each row execute function private.on_submission();
+
+create or replace function private.on_assignment() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.files_ok(new.files, new.class_id || '/') then
+    raise exception 'Danh sách file không hợp lệ';
+  end if;
+  return new;
+end $$;
+drop trigger if exists on_assignment on public.assignments;
+create trigger on_assignment before insert or update on public.assignments for each row execute function private.on_assignment();
+
+-- Giờ giấc cuộc họp lấy theo đồng hồ máy chủ. Trang chủ trì báo "còn mở" mỗi 30 giây;
+-- nếu máy giáo viên tắt đột ngột thì sau 2,5 phút cuộc họp tự coi như đã kết thúc.
+create or replace function private.on_meeting_beat() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.last_seen := now();
+  if old.ended_at is not null then new.ended_at := old.ended_at;
+  elsif new.ended_at is not null then new.ended_at := now(); end if;
+  return new;
+end $$;
+drop trigger if exists on_meeting_beat on public.meetings;
+create trigger on_meeting_beat before update on public.meetings for each row execute function private.on_meeting_beat();
+
+create or replace function public.dang_mo(m public.meetings) returns boolean
+language sql stable set search_path = '' as $$
+  select m.ended_at is null and m.last_seen > now() - interval '150 seconds'
+$$;
+revoke all on function public.dang_mo(public.meetings) from public, anon;
+grant execute on function public.dang_mo(public.meetings) to authenticated;
+
+-- ---------- Bật bảo mật cấp hàng (RLS) ----------
+alter table private.teachers     enable row level security;
+alter table public.profiles      enable row level security;
+alter table public.classes       enable row level security;
+alter table public.class_members enable row level security;
+alter table public.meetings      enable row level security;
+alter table public.assignments   enable row level security;
+alter table public.submissions   enable row level security;
+
+drop policy if exists xem on public.profiles;
+create policy xem on public.profiles for select to authenticated
+  using (id = (select auth.uid()) or private.teaches_student(email_key));
+
+drop policy if exists xem on public.classes;
+create policy xem on public.classes for select to authenticated
+  using (teacher_id = (select auth.uid()) or private.in_class(id));
+drop policy if exists tao on public.classes;
+create policy tao on public.classes for insert to authenticated
+  with check (teacher_id = (select auth.uid()) and (select private.is_teacher()));
+drop policy if exists sua on public.classes;
+create policy sua on public.classes for update to authenticated
+  using (teacher_id = (select auth.uid())) with check (teacher_id = (select auth.uid()));
+drop policy if exists xoa on public.classes;
+create policy xoa on public.classes for delete to authenticated using (teacher_id = (select auth.uid()));
+
+-- Học sinh không thấy danh sách email của cả lớp, chỉ thấy dòng của mình
+drop policy if exists xem on public.class_members;
+create policy xem on public.class_members for select to authenticated
+  using (private.owns_class(class_id) or email_key = (select private.my_key()));
+drop policy if exists them on public.class_members;
+create policy them on public.class_members for insert to authenticated with check (private.owns_class(class_id));
+drop policy if exists xoa on public.class_members;
+create policy xoa on public.class_members for delete to authenticated using (private.owns_class(class_id));
+
+drop policy if exists xem on public.meetings;
+create policy xem on public.meetings for select to authenticated
+  using (private.owns_class(class_id) or private.in_class(class_id));
+drop policy if exists tao on public.meetings;
+create policy tao on public.meetings for insert to authenticated with check (private.owns_class(class_id));
+drop policy if exists sua on public.meetings;
+create policy sua on public.meetings for update to authenticated
+  using (private.owns_class(class_id)) with check (private.owns_class(class_id));
+
+drop policy if exists xem on public.assignments;
+create policy xem on public.assignments for select to authenticated
+  using (private.owns_class(class_id) or private.in_class(class_id));
+drop policy if exists tao on public.assignments;
+create policy tao on public.assignments for insert to authenticated with check (private.owns_class(class_id));
+drop policy if exists sua on public.assignments;
+create policy sua on public.assignments for update to authenticated
+  using (private.owns_class(class_id)) with check (private.owns_class(class_id));
+drop policy if exists xoa on public.assignments;
+create policy xoa on public.assignments for delete to authenticated using (private.owns_class(class_id));
+
+-- BÀI NỘP: học sinh chỉ thấy bài của CHÍNH MÌNH, giáo viên thấy bài của lớp mình dạy
+drop policy if exists xem on public.submissions;
+create policy xem on public.submissions for select to authenticated
+  using (student_id = (select auth.uid()) or private.owns_assignment(assignment_id));
+drop policy if exists nop on public.submissions;
+create policy nop on public.submissions for insert to authenticated
+  with check (student_id = (select auth.uid()) and private.can_submit(assignment_id));
+drop policy if exists nop_lai on public.submissions;
+create policy nop_lai on public.submissions for update to authenticated
+  using (student_id = (select auth.uid()) and private.can_submit(assignment_id))
+  with check (student_id = (select auth.uid()));
+
+-- ---------- Quyền theo từng cột ----------
+-- Học sinh KHÔNG có quyền ghi vào cột điểm, nhận xét, giờ nộp.
+revoke all on public.profiles, public.classes, public.class_members, public.meetings,
+              public.assignments, public.submissions from anon, authenticated;
+grant select on public.profiles, public.classes, public.class_members, public.meetings,
+                public.assignments, public.submissions to authenticated;
+grant insert (name), update (name), delete on public.classes to authenticated;
+grant insert (class_id, email), delete on public.class_members to authenticated;
+grant insert (class_id, title, code), update (last_seen, ended_at) on public.meetings to authenticated;
+grant insert (class_id, title, body, files, due_at), update (title, body, files, due_at), delete on public.assignments to authenticated;
+grant insert (assignment_id, note, files), update (note, files) on public.submissions to authenticated;
+
+-- ---------- Hàm web được gọi ----------
+-- Gọi sau khi đăng nhập: lưu tên từ tài khoản Google và cho biết có phải giáo viên không
+create or replace function public.vao_he_thong() returns json
+language plpgsql security definer set search_path = '' as $$
+declare n text; e text;
+begin
+  select i.identity_data ->> 'email',
+         left(coalesce(nullif(trim(i.identity_data ->> 'full_name'), ''), nullif(trim(i.identity_data ->> 'name'), ''),
+                       split_part(i.identity_data ->> 'email', '@', 1)), 60)
+    into e, n
+    from auth.identities i where i.user_id = auth.uid() and i.provider = 'google' limit 1;
+  if e is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  insert into public.profiles (id, email, email_key, full_name) values (auth.uid(), e, private.email_key(e), n)
+    on conflict (id) do update set email = excluded.email, email_key = excluded.email_key, full_name = excluded.full_name;
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher());
+end $$;
+
+-- Chấm bài. Để trống điểm và nhận xét (p_done = false) là trả bài về cho học sinh sửa tiếp
+create or replace function public.cham_bai(p_id uuid, p_grade numeric, p_feedback text, p_done boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.submissions s
+     set grade = case when p_done then p_grade end, feedback = coalesce(p_feedback, ''),
+         graded_at = case when p_done then now() end
+   where s.id = p_id and private.owns_assignment(s.assignment_id);
+  if not found then raise exception 'Bạn không có quyền chấm bài này'; end if;
+end $$;
+
+revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean) from public, anon;
+grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean) to authenticated;
+
+-- ---------- Kho file (riêng tư, tối đa 20 MB mỗi file) ----------
+insert into storage.buckets (id, name, public, file_size_limit) values
+  ('de-bai', 'de-bai', false, 20971520), ('bai-nop', 'bai-nop', false, 20971520)
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit;
+
+-- de-bai/<mã lớp>/<file>
+drop policy if exists "de-bai: lop xem" on storage.objects;
+create policy "de-bai: lop xem" on storage.objects for select to authenticated using (bucket_id = 'de-bai'
+  and (private.owns_class(private.to_uuid(split_part(name, '/', 1))) or private.in_class(private.to_uuid(split_part(name, '/', 1)))));
+drop policy if exists "de-bai: giao vien them" on storage.objects;
+create policy "de-bai: giao vien them" on storage.objects for insert to authenticated with check (bucket_id = 'de-bai'
+  and private.owns_class(private.to_uuid(split_part(name, '/', 1))));
+drop policy if exists "de-bai: giao vien xoa" on storage.objects;
+create policy "de-bai: giao vien xoa" on storage.objects for delete to authenticated using (bucket_id = 'de-bai'
+  and private.owns_class(private.to_uuid(split_part(name, '/', 1))));
+
+-- bai-nop/<mã bài tập>/<mã học sinh>/<file>
+drop policy if exists "bai-nop: xem" on storage.objects;
+create policy "bai-nop: xem" on storage.objects for select to authenticated using (bucket_id = 'bai-nop'
+  and (split_part(name, '/', 2) = (select auth.uid())::text or private.owns_assignment(private.to_uuid(split_part(name, '/', 1)))));
+drop policy if exists "bai-nop: hoc sinh them" on storage.objects;
+create policy "bai-nop: hoc sinh them" on storage.objects for insert to authenticated with check (bucket_id = 'bai-nop'
+  and split_part(name, '/', 2) = (select auth.uid())::text and private.can_submit(private.to_uuid(split_part(name, '/', 1))));
+drop policy if exists "bai-nop: xoa" on storage.objects;
+create policy "bai-nop: xoa" on storage.objects for delete to authenticated using (bucket_id = 'bai-nop'
+  and ((split_part(name, '/', 2) = (select auth.uid())::text and private.can_submit(private.to_uuid(split_part(name, '/', 1))))
+       or private.owns_assignment(private.to_uuid(split_part(name, '/', 1)))));

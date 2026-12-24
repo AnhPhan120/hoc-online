@@ -387,6 +387,20 @@ function setInviteMode(on) {
   $('joinBtn').classList.add('primary');
 }
 setInviteMode(false);
+/* ---------- Mở phòng từ trang Nhóm lớp: .../?chu-tri&lop=<mã nhóm>&ten=<tên buổi học> ---------- */
+const hopReady = PAGE === 'host' && new URLSearchParams(location.search).get('lop') ? (async () => {
+  const nap = (src, integrity) => new Promise((ok, no) => {
+    const el = Object.assign(document.createElement('script'), { src, onload: ok, onerror: () => no(new Error('không tải được ' + src)) });
+    if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
+    document.head.appendChild(el);
+  });
+  await nap('lop/config.js');
+  await nap('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js', 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p');
+  await nap('lop/hop.js');
+  LopHop.tenLop().then(t => { if (t) $('lobbySub').textContent = 'Cuộc họp của ' + t + '. Bấm Tạo phòng là học sinh trong nhóm thấy nút Tham gia.'; }).catch(() => {});
+  return true;
+})() : null;
+if (hopReady) hopReady.catch(() => {});                 // lỗi được báo khi tạo phòng xong
 if (/^[A-Z0-9]{6}$/.test(hashCode)) { setInviteMode(true); setTimeout(() => $('nameInput').focus(), 50); }
 $('notInvite').onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname); $('codeInput').value = ''; setInviteMode(false); };
 $('createBtn').onclick = startHost;
@@ -472,6 +486,8 @@ function openHostPeer(attempt) {
 function enterHostView() {
   $('hostCode').textContent = state.code;
   show('hostView');
+  if (hopReady) hopReady.then(() => LopHop.moPhong(state.code)).then(() => toast('Học sinh trong nhóm đã thấy cuộc họp này.'))
+    .catch(e => toast('Chưa hiện được cuộc họp trong nhóm (' + (e.message || e) + '). Hãy gửi mã phòng cho học sinh.', 10000));
   if (!navigator.mediaDevices.getDisplayMedia) {
     $('hShare').disabled = true;
     toast('Thiết bị này không hỗ trợ chia sẻ màn hình (hãy dùng máy tính).');
@@ -647,6 +663,7 @@ $('hMuteAll').onclick = () => { broadcast({ type: 'mute' }); toast('Đã tắt m
 $('hEnd').onclick = async () => {
   if (!confirm('Kết thúc buổi học cho tất cả mọi người?' + (REC.recorder ? '\nVideo đang ghi sẽ được lưu lại.' : ''))) return;
   broadcast({ type: 'end' });
+  if (hopReady) await hopReady.then(() => LopHop.ketThuc()).catch(() => {});
   await stopRecording();                       // lưu xong video rồi mới thoát
   setTimeout(() => endWith('Bạn đã kết thúc buổi học.'), 400);
 };
