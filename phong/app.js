@@ -114,6 +114,26 @@ function avatarColor(name) {
   let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `linear-gradient(135deg,hsl(${h} 65% 55%),hsl(${(h + 40) % 360} 65% 45%))`;
 }
+// Ảnh đại diện nhận từ máy khác: chỉ nhận ảnh nhỏ đúng định dạng, còn lại coi như không có
+function anhHopLe(a) { return typeof a === 'string' && a.length <= 12000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a); }
+function anhCuaToi() { const a = localStorage.getItem('lophoc-anh'); return anhHopLe(a) ? a : null; }
+function veAvatar(el, name, anh) {
+  const khoa = name + '|' + (anh || '');
+  if (el.khoa === khoa) return;
+  el.khoa = khoa;
+  el.textContent = anh ? '' : initials(name);
+  el.style.background = anh ? `url("${anh}") center/cover` : avatarColor(name);
+}
+const anhVe = new Map();                 // ảnh đã nạp sẵn để vẽ lên canvas (ghi hình, hình thay thế khi tắt camera)
+function veAnhTron(c, anh, x, y, r) {
+  if (!anh) return false;
+  let img = anhVe.get(anh);
+  if (!img) { img = new Image(); img.src = anh; anhVe.set(anh, img); }
+  if (!img.complete || !img.naturalWidth) return false;
+  c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.clip();
+  c.drawImage(img, x - r, y - r, r * 2, r * 2); c.restore();
+  return true;
+}
 function micBadge(on) { return `<span class="tmic${on ? '' : ' muted'}">${icon(on ? 'mic' : 'micOff')}</span>`; }
 // Đồng hồ thời gian buổi học
 function startTimer(elId, since) {
@@ -545,7 +565,7 @@ function createSelfTile() {
     <div class="tile-info"><span class="tmicw"></span><span class="tname"></span></div>`;
   el.querySelector('.tname').textContent = state.name + ' (bạn)';
   const av = el.querySelector('.avatar i');
-  av.textContent = initials(state.name); av.style.background = avatarColor(state.name);
+  veAvatar(av, state.name, anhCuaToi());
   if (H.camTrack) el.querySelector('video').srcObject = new MediaStream([H.camTrack]);
   $('tiles').prepend(el);
   if (H.micTrack) {           // đo âm lượng mic của mình để sáng viền khi nói
@@ -642,9 +662,10 @@ function makePlaceholderTrack() {
   const g = c.getContext('2d');
   const draw = () => {
     g.fillStyle = '#151b25'; g.fillRect(0, 0, c.width, c.height);
+    const y = veAnhTron(g, anhCuaToi(), 480, 200, 90) ? 95 : 0;      // có ảnh đại diện thì đẩy chữ xuống dưới ảnh
     g.textAlign = 'center'; g.fillStyle = '#c9d2dd';
-    g.font = '600 34px system-ui, sans-serif'; g.fillText(state.name || 'Chủ phòng', 480, 250);
-    g.fillStyle = '#7f8b9b'; g.font = '24px system-ui, sans-serif'; g.fillText('đang tắt camera', 480, 295);
+    g.font = '600 34px system-ui, sans-serif'; g.fillText(state.name || 'Chủ phòng', 480, 250 + y);
+    g.fillStyle = '#7f8b9b'; g.font = '24px system-ui, sans-serif'; g.fillText('đang tắt camera', 480, 295 + y);
   };
   draw(); setInterval(draw, 1000);       // vẽ đều để luồng luôn có khung hình
   return c.captureStream(2).getVideoTracks()[0];
@@ -776,11 +797,18 @@ function hostOnConn(conn) {
     sendTo(p, { type: 'welcome', hostName: state.name, sharing: !!H.screenStream, startedAt: H.startedAt, recording: !!REC.recorder,
                 chatLocked: H.chatLocked, history: H.chat.slice(-50) });
     if (!p.joinedToast) { toast(p.name + ' đã vào phòng'); p.joinedToast = true; hostSystem(p.name + ' đã vào phòng'); }
+    const cuaToi = anhCuaToi();                                     // người mới vào: gửi ảnh của chủ phòng và các bạn đang có mặt
+    if (cuaToi) sendTo(p, { type: 'avatar', id: '', anh: cuaToi });
+    for (const q of H.participants.values()) if (q !== p && q.anh) sendTo(p, { type: 'avatar', id: q.id, anh: q.anh });
     renderTile(p); broadcastRoster();
   });
   conn.on('data', d => {
     if (!d || typeof d !== 'object') return;
     if (d.type === 'status') { p.mic = !!d.mic; p.cam = !!d.cam; renderTile(p); broadcastRoster(); }
+    else if (d.type === 'avatar') {                                 // mỗi người chỉ gửi ảnh một lần lúc vào phòng
+      if (p.anh || !p.named || !anhHopLe(d.anh)) return;
+      p.anh = d.anh; renderTile(p); renderPeople(); broadcast({ type: 'avatar', id: p.id, anh: p.anh });
+    }
     else if (d.type === 'chat') hostReceiveChat(p, d.text);
     else if (d.type === 'bye') removeP(p.id);
   });
@@ -905,7 +933,7 @@ function renderTile(p) {
   if (p.stream && v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
   p.tile.querySelector('.tname').textContent = p.name;
   const av = p.tile.querySelector('.avatar i');
-  if (av.textContent !== initials(p.name)) { av.textContent = initials(p.name); av.style.background = avatarColor(p.name); }
+  veAvatar(av, p.name, p.anh);
   p.tile.querySelector('.tmicw').innerHTML = micBadge(p.mic);
   const mb = p.tile.querySelector('[data-a=mute]');
   mb.classList.toggle('live', !!p.mic);            // đang bật mic → nút tắt mic luôn hiện sẵn
@@ -958,7 +986,7 @@ function renderPeople() {
     li.className = 'person';
     li.dataset.id = p.id;
     const av = document.createElement('span'); av.className = 'av';
-    av.textContent = initials(p.name); av.style.background = avatarColor(p.name);
+    veAvatar(av, p.name, p.anh);
     const info = document.createElement('div'); info.className = 'pinfo';
     const nm = document.createElement('b'); nm.textContent = p.name;
     const camBad = !!p.stream && (!p.cam || !p.remoteCamOk);
@@ -1169,10 +1197,11 @@ function drawNameTag(c, text, x, y) {
   c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.textAlign = 'left';
   c.fillText(text, x + 12, y - 16);
 }
-function drawAvatarTile(c, name, x, y, w, h) {
+function drawAvatarTile(c, name, x, y, w, h, anh) {
   c.fillStyle = '#121826';
   c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, 14) : c.rect(x, y, w, h); c.fill();
   const r = Math.min(w, h) * 0.18;
+  if (veAnhTron(c, anh, x + w / 2, y + h / 2, r)) return;
   let hue = 0; for (const ch of String(name)) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
   c.fillStyle = `hsl(${hue} 60% 50%)`;
   c.beginPath(); c.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2); c.fill();
@@ -1197,9 +1226,9 @@ function drawRecFrame() {
     return;
   }
   // Chưa share: lưới camera cả lớp
-  const items = [{ name: state.name + ' (chủ phòng)', video: selfVideo, on: selfOn }];
+  const items = [{ name: state.name + ' (chủ phòng)', video: selfVideo, on: selfOn, anh: anhCuaToi() }];
   for (const p of H.participants.values()) {
-    items.push({ name: p.name, video: p.tile && p.tile.querySelector('video'), on: !!p.stream && p.cam && p.remoteCamOk });
+    items.push({ name: p.name, video: p.tile && p.tile.querySelector('video'), on: !!p.stream && p.cam && p.remoteCamOk, anh: p.anh });
   }
   const n = items.length, gap = 12, pad = 16, W = REC_W - pad * 2, Hh = REC_H - pad * 2;
   let best = { w: 0, cols: 1, rows: 1 };
@@ -1216,7 +1245,7 @@ function drawRecFrame() {
     const rowW = inRow * tw + (inRow - 1) * gap;
     const x = (REC_W - rowW) / 2 + (i % best.cols) * (tw + gap);
     const y = (REC_H - totalH) / 2 + row * (th + gap);
-    if (!(it.on && drawFit(c, it.video, x, y, tw, th, 'cover', true))) drawAvatarTile(c, it.name, x, y, tw, th);
+    if (!(it.on && drawFit(c, it.video, x, y, tw, th, 'cover', true))) drawAvatarTile(c, it.name, x, y, tw, th, it.anh);
     drawNameTag(c, it.name, x + 12, y + th - 12);
   });
 }
@@ -1360,6 +1389,7 @@ document.addEventListener('fullscreenchange', () => {
      camera tắt giữa chừng thì bị che màn hình + tắt tiếng bài giảng.
    ========================================================= */
 const S = {
+  anh: new Map(),                          // mã người trong phòng → ảnh đại diện ('' là chủ phòng)
   sideTab: 'chat', unread: 0,          // cột bên phải: tab đang mở, số tin chưa đọc
   timer: null,
   camTrack: null, micTrack: null, conn: null, call: null, videoSender: null,
@@ -1440,6 +1470,7 @@ function connectToHost() {
       if (pc.connectionState === 'failed') studentEnded('Kết nối với chủ phòng bị gián đoạn (mạng chặn kết nối P2P).');
     });
     sendStatus();
+    const anh = anhCuaToi(); if (anh) conn.send({ type: 'avatar', anh });
   });
   conn.on('data', studentOnData);
   conn.on('close', () => studentEnded('Chủ phòng đã kết thúc buổi học hoặc mất kết nối.'));
@@ -1487,6 +1518,11 @@ function studentOnData(d) {
     case 'recording': setStudentRec(!!d.on); break;
     case 'sharing': setSharingLabel(d.on); break;
     case 'roster': renderRoster(d); veNguoiNoi(); break;
+    case 'avatar':
+      if (!anhHopLe(d.anh)) break;
+      S.anh.set(String(d.id || ''), d.anh);
+      if (S.dsPhong) { renderRoster(S.dsPhong); veNguoiNoi(); }
+      break;
     case 'speaking': S.noi = { host: !!d.host, ids: Array.isArray(d.ids) ? d.ids : [] }; veNguoiNoi(); break;
     case 'mute':
       if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
@@ -1513,13 +1549,14 @@ function veNguoiNoi() {
 }
 
 function renderRoster(d) {
+  S.dsPhong = d;
   const ul = $('roster');
   ul.innerHTML = '';
   const add = (name, mic, tag, id) => {
     const li = document.createElement('li');
     li.dataset.id = id || '';                    // trống = chủ phòng
     const av = document.createElement('span'); av.className = 'av';
-    av.textContent = initials(name); av.style.background = avatarColor(name);
+    veAvatar(av, name, S.anh.get(id || ''));
     const n = document.createElement('span'); n.className = 'rname'; n.textContent = name;
     li.append(av, n);
     if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; li.append(t); }

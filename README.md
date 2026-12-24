@@ -85,6 +85,8 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 3. Bạn sửa và bấm **Nộp lại** được cho tới khi giáo viên chấm. Nộp sau hạn sẽ ghi "Nộp trễ".
 4. Chấm xong, điểm và nhận xét hiện ngay trong bài đó. Chỉ bạn và giáo viên xem được bài của bạn.
 
+**Đổi ảnh đại diện** (giáo viên cũng làm như vậy): bấm vào ảnh tròn cạnh tên bạn ở góc dưới bên trái, bấm **Chọn ảnh** rồi **Lưu**. Đổi lại lúc nào cũng được, trong phòng họp thì ảnh mới hiện ở lần vào sau.
+
 ### 5. Khi gặp trục trặc
 
 | Hiện tượng | Cách xử lý |

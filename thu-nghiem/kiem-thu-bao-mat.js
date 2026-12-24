@@ -212,5 +212,21 @@ await chan('Bình sửa thẳng tên trong bảng', binh, `update profiles set f
 check(await datTen(chi, 'Ý Ê') === 'Ý Ê' && (await toi(an)).da_dat_ten === false, 'Tên chỉ có chữ có dấu vẫn hợp lệ; đặt tên không ảnh hưởng người khác');
 check(/^LỖI Giáo viên/.test(await datTen(minh, 'Tên Khác')), 'Giáo viên không qua bước nhập tên');
 
+// ---- Ảnh đại diện ----
+const ANH = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+const datAnh = (uid, a) => q(uid, 'select dat_anh($1)', [a]).then(() => 'ok', e => 'LỖI ' + e.message);
+await chan('Chưa đăng nhập đổi ảnh', null, `select dat_anh('${ANH}')`);
+await chan('Tài khoản mạo danh đổi ảnh', gia, `select dat_anh('${ANH}')`);
+check((await toi(an)).anh === null && await datAnh(an, ANH) === 'ok' && (await toi(an)).anh === ANH, 'An đổi được ảnh của mình');
+let anhSai = 0;
+for (const a of ['https://vi-du.com/a.jpg', 'javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html;base64,PGI+', ANH + '") ; x', ANH + '\nx', 'data:image/png;base64,' + 'A'.repeat(12000)])
+  anhSai += /^LỖI Ảnh không hợp lệ/.test(await datAnh(an, a));
+check(anhSai === 7 && (await toi(an)).anh === ANH, 'Link ngoài, mã độc, SVG, ảnh quá lớn: đều bị từ chối, ảnh cũ giữ nguyên');
+await chan('Bình sửa thẳng ảnh của An', binh, `update profiles set avatar = null where id = $1`, [an]);
+await chan('Bình xem ảnh của An', binh, 'select avatar from profiles where id = $1', [an]);
+await chan('Giáo viên không dạy An xem ảnh của An', minh, 'select avatar from profiles where id = $1', [an]);
+check((await toi(binh)).anh === null, 'Đổi ảnh không ảnh hưởng người khác');
+check(await datAnh(an, '') === 'ok' && (await toi(an)).anh === null, 'Xóa được ảnh');
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

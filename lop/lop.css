@@ -55,6 +55,12 @@ label.l{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:1
 .cls.sel{background:var(--accent-soft)}
 .av{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
 .av.r{border-radius:50%}
+.av img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;grid-area:1/1}
+.doianh{position:relative;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;flex:none}
+.doianh::after{content:"";position:absolute;right:-3px;bottom:-3px;width:17px;height:17px;border-radius:50%;border:2px solid var(--surface);
+  background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'/%3E%3C/svg%3E") center/9px no-repeat}
+.xemanh{display:grid;place-items:center;margin:20px 0 16px}
+.xemanh .av{width:112px;height:112px;font-size:36px}
 .two{min-width:0;flex:1}
 .two b,.two small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .two b{font-weight:600}

@@ -57,6 +57,8 @@ create table if not exists public.profiles (
 );
 -- true = học sinh đã tự nhập họ tên (chỉ một lần), từ đó không lấy tên Google nữa
 alter table public.profiles add column if not exists name_set boolean not null default false;
+-- ảnh đại diện: ảnh vuông nhỏ đã nén, lưu thẳng dạng data URL (tối đa 12.000 ký tự)
+alter table public.profiles add column if not exists avatar text;
 
 create table if not exists public.classes (
   id           uuid primary key default gen_random_uuid(),
@@ -377,7 +379,7 @@ grant insert (assignment_id, note, files), update (note, files) on public.submis
 -- Gọi sau khi đăng nhập: lưu tên từ tài khoản Google và cho biết có phải giáo viên không
 create or replace function public.vao_he_thong() returns json
 language plpgsql security definer set search_path = '' as $$
-declare n text; e text; d boolean;
+declare n text; e text; d boolean; a text;
 begin
   select i.identity_data ->> 'email',
          left(coalesce(nullif(trim(i.identity_data ->> 'full_name'), ''), nullif(trim(i.identity_data ->> 'name'), ''),
@@ -388,8 +390,8 @@ begin
   insert into public.profiles (id, email, email_key, full_name) values (auth.uid(), e, private.email_key(e), n)
     on conflict (id) do update set email = excluded.email, email_key = excluded.email_key,
       full_name = case when public.profiles.name_set then public.profiles.full_name else excluded.full_name end
-    returning full_name, name_set into n, d;
-  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
+    returning full_name, name_set, avatar into n, d, a;
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'anh', a, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
     'yeu_cau_gv', (select r.status from private.teacher_requests r where r.email_key = private.email_key(e)));
 end $$;
 
@@ -410,6 +412,17 @@ begin
   if not found then raise exception 'Bạn đã nhập họ tên rồi. Hãy tải lại trang.'; end if;
   update private.join_requests set full_name = n where email_key = k;
   return n;
+end $$;
+
+-- Đổi ảnh đại diện của chính mình; để trống là xóa ảnh
+create or replace function public.dat_anh(p_anh text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.my_key() is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  if coalesce(p_anh, '') <> '' and (char_length(p_anh) > 12000 or p_anh !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$') then
+    raise exception 'Ảnh không hợp lệ. Hãy chọn ảnh khác.';
+  end if;
+  update public.profiles set avatar = nullif(p_anh, '') where id = auth.uid();
 end $$;
 
 -- Quản trị viên: xem, cấp và thu hồi quyền giáo viên
@@ -550,11 +563,11 @@ begin
   if not found then raise exception 'Bạn không có quyền chấm bài này'; end if;
 end $$;
 
-revoke all on function public.vao_he_thong(), public.dat_ten(text), public.cham_bai(uuid, numeric, text, boolean),
+revoke all on function public.vao_he_thong(), public.dat_ten(text), public.dat_anh(text), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
   public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
   public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) from public, anon;
-grant execute on function public.vao_he_thong(), public.dat_ten(text), public.cham_bai(uuid, numeric, text, boolean),
+grant execute on function public.vao_he_thong(), public.dat_ten(text), public.dat_anh(text), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
   public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
   public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) to authenticated;
