@@ -6,6 +6,7 @@
 --  Nguyên tắc bảo mật (do database kiểm tra, không phụ thuộc giao diện web):
 --   * Chưa đăng nhập        → không đọc / ghi được gì.
 --   * Học sinh              → chỉ thấy nhóm lớp có mình, và CHỈ bài nộp của chính mình.
+--   * Mã lớp học            → chỉ để gửi yêu cầu vào lớp; giáo viên của lớp đồng ý thì học sinh mới thấy lớp.
 --   * Giáo viên             → chỉ quản lý nhóm lớp do mình tạo.
 --   * Quản trị viên         → người duy nhất cấp / thu hồi quyền giáo viên (ngay trên web).
 --   * Xin làm giáo viên     → chỉ tạo một yêu cầu chờ duyệt, không tự có thêm quyền gì.
@@ -71,6 +72,19 @@ create table if not exists public.class_members (
   primary key (class_id, email_key)
 );
 create index if not exists class_members_key on public.class_members (email_key);
+
+-- Yêu cầu vào lớp bằng mã lớp học: mỗi Gmail một dòng cho mỗi lớp, vào lớp rồi thì xóa
+create table if not exists private.join_requests (
+  class_id     uuid not null references public.classes (id) on delete cascade,
+  email_key    text not null,
+  email        text not null,
+  full_name    text not null,
+  status       text not null default 'cho' check (status in ('cho', 'tu_choi')),
+  requested_at timestamptz not null default now(),
+  decided_at   timestamptz,
+  primary key (class_id, email_key)
+);
+create index if not exists join_requests_key on private.join_requests (email_key);
 
 create table if not exists public.meetings (
   id         uuid primary key default gen_random_uuid(),
@@ -166,9 +180,28 @@ revoke all on all functions in schema private from public;
 grant execute on all functions in schema private to authenticated;
 
 -- ---------- Tự điền dữ liệu, không cho web tự khai ----------
+-- Mã lớp học: 7 ký tự ngẫu nhiên, bỏ các ký tự dễ nhầm (0 O 1 I L)
+create or replace function private.ma_lop() returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare b bytea; c text;
+begin
+  loop
+    b := uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid());
+    select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', get_byte(b, i) % 31 + 1, 1), '')
+      into c from unnest(array[0, 1, 2, 3, 4, 5, 16]) i;
+    exit when not exists (select 1 from public.classes k where k.code = c);
+  end loop;
+  return c;
+end $$;
+alter table public.classes add column if not exists code text;
+update public.classes set code = private.ma_lop() where code is null;      -- lớp đã tạo từ trước cũng có mã
+alter table public.classes alter column code set not null;
+create unique index if not exists classes_code on public.classes (code);
+
 create or replace function private.on_class() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  new.code := private.ma_lop();
   new.teacher_name := coalesce((select p.full_name from public.profiles p where p.id = new.teacher_id), '');
   return new;
 end $$;
@@ -184,6 +217,15 @@ begin
 end $$;
 drop trigger if exists on_member on public.class_members;
 create trigger on_member before insert or update on public.class_members for each row execute function private.on_member();
+
+create or replace function private.on_member_added() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.join_requests where class_id = new.class_id and email_key = new.email_key;
+  return null;
+end $$;
+drop trigger if exists on_member_added on public.class_members;
+create trigger on_member_added after insert on public.class_members for each row execute function private.on_member_added();
 
 -- Mỗi nhóm lớp chỉ có 1 cuộc họp đang mở: mở cuộc họp mới thì cuộc họp cũ tự kết thúc
 create or replace function private.on_meeting() returns trigger
@@ -251,6 +293,8 @@ grant execute on function public.dang_mo(public.meetings) to authenticated;
 -- ---------- Bật bảo mật cấp hàng (RLS) ----------
 alter table private.teachers     enable row level security;
 alter table private.admins       enable row level security;
+alter table private.teacher_requests enable row level security;
+alter table private.join_requests    enable row level security;
 alter table public.profiles      enable row level security;
 alter table public.classes       enable row level security;
 alter table public.class_members enable row level security;
@@ -414,6 +458,64 @@ begin
   end if;
 end $$;
 
+-- Học sinh nhập mã lớp học: chỉ tạo yêu cầu, chưa vào lớp
+create or replace function public.xin_vao_lop(p_code text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare k text := private.my_key(); p public.profiles; c public.classes;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if k is null or p.id is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  select * into c from public.classes x where x.code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if c.id is null then raise exception 'Không có lớp nào dùng mã này. Hãy hỏi lại giáo viên.'; end if;
+  if c.teacher_id = auth.uid() then raise exception 'Đây là lớp của bạn.'; end if;
+  if private.in_class(c.id) then return json_build_object('trang_thai', 'da_vao', 'ten', c.name); end if;
+  if exists (select 1 from private.join_requests r where r.class_id = c.id and r.email_key = k
+             and r.status = 'tu_choi' and r.decided_at > now() - interval '24 hours') then
+    raise exception 'Giáo viên chưa đồng ý yêu cầu trước. Bạn gửi lại được sau 24 giờ.';
+  end if;
+  if (select count(*) from private.join_requests r where r.email_key = k and r.status = 'cho' and r.class_id <> c.id) >= 20 then
+    raise exception 'Bạn đang có quá nhiều yêu cầu chờ. Hãy đợi giáo viên trả lời.';
+  end if;
+  insert into private.join_requests (class_id, email_key, email, full_name) values (c.id, k, p.email, p.full_name)
+    on conflict (class_id, email_key) do update set email = excluded.email, full_name = excluded.full_name,
+      status = 'cho', requested_at = now(), decided_at = null
+      where private.join_requests.status = 'tu_choi';
+  return json_build_object('trang_thai', 'cho', 'ten', c.name);
+end $$;
+
+create or replace function public.yeu_cau_cua_toi() returns table (class_name text, teacher_name text, status text, requested_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select c.name, c.teacher_name, r.status, r.requested_at
+  from private.join_requests r join public.classes c on c.id = r.class_id
+  where r.email_key = private.my_key() and (r.status = 'cho' or r.decided_at > now() - interval '24 hours')
+  order by r.requested_at desc
+$$;
+
+-- Giáo viên: xem và trả lời yêu cầu vào các lớp của mình
+create or replace function public.ds_xin_vao_lop() returns table (class_id uuid, email text, full_name text, requested_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select r.class_id, r.email, r.full_name, r.requested_at
+  from private.join_requests r join public.classes c on c.id = r.class_id
+  where r.status = 'cho' and c.teacher_id = auth.uid() and private.is_teacher()
+  order by r.requested_at limit 500
+$$;
+
+create or replace function public.tra_loi_vao_lop(p_class uuid, p_email text, p_dong_y boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare k text := private.email_key(p_email); e text;
+begin
+  if not private.owns_class(p_class) then raise exception 'Bạn không có quyền với lớp này'; end if;
+  if p_dong_y is null then raise exception 'Hãy chọn đồng ý hoặc từ chối'; end if;
+  select r.email into e from private.join_requests r where r.class_id = p_class and r.email_key = k and r.status = 'cho';
+  if e is null then raise exception 'Yêu cầu này không còn nữa'; end if;
+  if p_dong_y then
+    insert into public.class_members (class_id, email) values (p_class, e) on conflict do nothing;
+    delete from private.join_requests where class_id = p_class and email_key = k;
+  else
+    update private.join_requests set status = 'tu_choi', decided_at = now() where class_id = p_class and email_key = k;
+  end if;
+end $$;
+
 -- Chấm bài. Để trống điểm và nhận xét (p_done = false) là trả bài về cho học sinh sửa tiếp
 create or replace function public.cham_bai(p_id uuid, p_grade numeric, p_feedback text, p_done boolean) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -427,10 +529,12 @@ end $$;
 
 revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
-  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean) from public, anon;
+  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
+  public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) from public, anon;
 grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
-  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean) to authenticated;
+  public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
+  public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) to authenticated;
 
 -- ---------- Kho file (riêng tư, tối đa 20 MB mỗi file) ----------
 insert into storage.buckets (id, name, public, file_size_limit) values

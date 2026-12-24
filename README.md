@@ -36,10 +36,12 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 1. Bấm **Đăng nhập là giáo viên**. Yêu cầu được gửi tới quản trị viên ngay sau khi đăng nhập.
 2. Chờ duyệt. Nếu đang mở trang, phần giáo viên tự hiện ra khi được duyệt.
 
-**Tạo nhóm lớp và thêm học sinh**
-1. Bấm **+ Tạo nhóm**, đặt tên nhóm (ví dụ: Nhóm lớp 1).
-2. Ở tab **Học sinh**, nhập Gmail của các em, mỗi dòng một người. Có thể dán cả danh sách.
-3. Bấm **Thêm vào nhóm**. Em nào chưa vào web lần nào sẽ có dòng "Chưa đăng nhập lần nào".
+**Tạo nhóm lớp và cho học sinh vào**
+1. Bấm **+ Tạo nhóm**, đặt tên nhóm (ví dụ: Nhóm lớp 1). Mỗi nhóm có một **mã lớp học** 7 ký tự, hiện dưới tên nhóm.
+2. Bấm **Sao chép** cạnh mã rồi gửi cho học sinh.
+3. Khi có em xin vào, tab **Học sinh** hiện số yêu cầu. Xem tên và Gmail, rồi bấm **Đồng ý** hoặc **Từ chối**. Có nhiều em thì bấm **Đồng ý tất cả**.
+
+Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập Gmail của các em, mỗi dòng một người, rồi bấm **Thêm vào nhóm**.
 
 **Mở cuộc họp**
 1. Mở nhóm lớp, vào tab **Cuộc họp**, đặt tên buổi học (không bắt buộc) rồi bấm **Tạo cuộc họp**.
@@ -69,10 +71,11 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 ### 4. Dành cho học sinh
 **Vào lớp**
-1. Đăng nhập bằng **đúng Gmail đã đưa cho giáo viên**, nhóm lớp sẽ hiện ở cột trái.
-2. Khi có cuộc họp, bấm **Tham gia** ở tab **Cuộc họp**.
-3. Kiểm tra họ tên, bấm **Vào phòng**, rồi cho phép dùng camera và micro.
-4. Giữ camera bật trong suốt buổi học. Nếu tắt, bài giảng bị che và tắt tiếng cho tới khi bạn bấm **Bật lại camera**.
+1. Bấm **Đăng nhập là học sinh**, nhập **mã lớp học** giáo viên gửi rồi bấm **Xin vào lớp**.
+2. Chờ giáo viên đồng ý, lớp sẽ tự hiện ở cột trái. Muốn vào thêm lớp khác thì bấm **+ Vào lớp**.
+3. Khi có cuộc họp, bấm **Tham gia** ở tab **Cuộc họp**.
+4. Kiểm tra họ tên, bấm **Vào phòng**, rồi cho phép dùng camera và micro.
+5. Giữ camera bật trong suốt buổi học. Nếu tắt, bài giảng bị che và tắt tiếng cho tới khi bạn bấm **Bật lại camera**.
 
 **Nộp bài**
 1. Vào tab **Bài tập**, bấm vào bài cần làm.
@@ -84,7 +87,9 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Đăng nhập xong không thấy nhóm lớp | Gửi giáo viên đúng Gmail đang hiện ở góc dưới bên trái để được thêm vào nhóm |
+| Đăng nhập xong không thấy nhóm lớp | Nhập mã lớp học và chờ giáo viên đồng ý. Kiểm tra đúng Gmail đang hiện ở góc dưới bên trái |
+| Nhập mã báo sai | Mã lớp học gồm **7 ký tự**. Mã 6 ký tự là mã phòng họp |
+| Giáo viên lỡ bấm từ chối | Học sinh gửi lại được sau 24 giờ, hoặc giáo viên thêm thẳng bằng Gmail |
 | Giáo viên không thấy nút **+ Tạo nhóm** | Yêu cầu chưa được duyệt. Nhờ quản trị viên xem mục **Quản lý giáo viên** |
 | Không thấy nút **Tham gia** | Chờ khoảng 10 giây để trang tự cập nhật, hoặc tải lại trang |
 | Không mở được camera hoặc micro | Bấm biểu tượng bên trái thanh địa chỉ, cho phép Camera và Micro, rồi tải lại trang |

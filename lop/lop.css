@@ -97,10 +97,17 @@ dialog h2{font-size:19px}
 dialog .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--surface3);border:1px solid var(--line2);border-radius:12px;padding:11px 18px;z-index:9999;max-width:90vw}
 
-/* yêu cầu làm giáo viên: luôn hiện đủ tên và Gmail để xem xét */
-[data-yc] .two b,[data-yc] .two small{white-space:normal;overflow-wrap:anywhere}
+.tab .num{margin-left:7px;color:#fff}
+.malop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.malop b{color:var(--text);font-size:16px;letter-spacing:.12em}
+.formma{max-width:400px;margin:16px auto}
+.formma .field{text-transform:uppercase;letter-spacing:.1em}
+.formma .field::placeholder{text-transform:none;letter-spacing:0}
+#choVao{max-width:560px;margin:0 auto;text-align:left}
+/* yêu cầu chờ duyệt: luôn hiện đủ tên và Gmail để xem xét */
+[data-yc] .two b,[data-yc] .two small,[data-xin] .two b,[data-xin] .two small{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:760px){
-  [data-yc] .two{flex-basis:calc(100% - 50px)}
+  [data-yc] .two,[data-xin] .two{flex-basis:calc(100% - 50px)}
   .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .nav{border-right:0;border-bottom:1px solid var(--line);padding:12px}
   .nav .list{flex-direction:row;overflow-x:auto;margin:8px 0}

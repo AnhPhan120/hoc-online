@@ -6,7 +6,7 @@
    ========================================================= */
 const sb = supabase.createClient(LOP_CONFIG.url, LOP_CONFIG.key, { auth: { flowType: 'pkce' } });
 const MAX_FILE = 20 * 1024 * 1024, MAX_FILES = 10;
-const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0, yc: [], daBao: new Set() };
+const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0, yc: [], daBao: new Set(), xin: [], choVao: [] };
 const app = document.getElementById('app'), TIEU_DE = document.title;
 
 /* ---------- Tiện ích ---------- */
@@ -131,7 +131,7 @@ function veDangNhap(msg) {
     h('h1', {}, 'Nhóm lớp của bạn'),
     h('p', { class: 'muted' }, 'Đăng nhập bằng tài khoản Google (Gmail).'),
     h('button', { class: 'btn gg', id: 'dangNhap', onclick: act(() => dangNhap(false), err) }, 'Đăng nhập là học sinh'),
-    h('small', {}, 'Dùng đúng Gmail đã đưa cho giáo viên.'),
+    h('small', {}, 'Lần đầu vào lớp: đăng nhập xong rồi nhập mã lớp học giáo viên gửi.'),
     h('button', { class: 'btn gv', id: 'dangNhapGV', onclick: act(() => dangNhap(true), err) }, 'Đăng nhập là giáo viên'),
     h('small', {}, 'Lần đầu cần quản trị viên duyệt. Yêu cầu được gửi ngay sau khi bạn đăng nhập.'),
     err,
@@ -140,8 +140,11 @@ function veDangNhap(msg) {
 
 /* ---------- Khung chính ---------- */
 async function taiLop() {
-  st.classes = await run(sb.from('classes').select('id,name,teacher_id,teacher_name,created_at').order('created_at'));
-  await taiHop();
+  const gv = st.me.is_teacher;
+  const [lop] = await Promise.all([
+    run(sb.from('classes').select('id,name,code,teacher_id,teacher_name,created_at').order('created_at')), taiHop(),
+    gv ? taiXinVao() : run(sb.rpc('yeu_cau_cua_toi')).then(ds => { st.choVao = ds; })]);
+  st.classes = lop;
 }
 async function taiHop() {
   const ds = await run(sb.from('meetings').select('id,class_id,title,code,started_at,ended_at,dang_mo')
@@ -154,19 +157,23 @@ function veNav() {
   box.replaceChildren(...st.classes.map(c => h('button', { class: 'cls' + (st.cls && st.cls.id === c.id ? ' sel' : ''), 'data-lop': c.id,
     onclick: () => moLop(c.id, 'hop') }, avatar(c.name),
     h('span', { class: 'two' }, h('b', {}, c.name), h('small', {}, c.teacher_id === st.me.id ? 'Bạn là giáo viên' : c.teacher_name)),
+    xinCua(c.id).length ? h('span', { class: 'num', title: 'Học sinh xin vào lớp' }, xinCua(c.id).length) : null,
     st.live[c.id] ? h('span', { class: 'live', title: 'Đang có cuộc họp' }, 'Họp') : null)));
+  const so = document.getElementById('soXin'), n = st.cls ? xinCua(st.cls.id).length : 0;
+  if (so) { so.textContent = n; so.classList.toggle('hidden', !n); }
 }
 function veKhung() {
   app.replaceChildren(h('div', { class: 'shell' },
     h('nav', { class: 'nav', 'aria-label': 'Nhóm lớp' },
       h('div', { class: 'row' }, h('h2', {}, 'Nhóm lớp'),
-        st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm') : null),
+        st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm')
+          : h('button', { class: 'btn sm', id: 'vaoLop', onclick: () => hopVaoLop() }, '+ Vào lớp')),
       h('div', { class: 'list', id: 'dsLop' }),
       st.me.is_admin ? h('button', { class: 'btn sm', id: 'quanTri', style: 'margin-bottom:12px', onclick: act(hopGiaoVien) }, 'Quản lý giáo viên', h('span', { class: 'num hidden', id: 'soYeuCau' })) : null,
       !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
       h('div', { class: 'me' }, avatar(st.me.full_name, true),
         h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
-        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; st.yc = []; st.daBao.clear(); veSoYeuCau(); }) }, 'Thoát'))),
+        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); veSoYeuCau(); }) }, 'Thoát'))),
     h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }))));
   veNav(); veSoYeuCau();
 }
@@ -188,19 +195,21 @@ async function veLop() {
       : st.me.yeu_cau_gv === 'cho'
         ? [h('p', {}, 'Đã gửi yêu cầu làm giáo viên tới quản trị viên.'),
           h('p', { style: 'margin-top:8px;font-size:13px' }, `Gmail của bạn: ${st.me.email}. Khi được duyệt, trang này tự mở phần giáo viên.`)]
-        : [h('p', {}, `Bạn chưa ở nhóm lớp nào. Nhờ giáo viên thêm ${st.me.email} vào nhóm lớp.`),
-          st.me.yeu_cau_gv === 'tu_choi' ? h('p', { style: 'margin-top:8px', id: 'biTuChoi' }, 'Yêu cầu làm giáo viên của bạn chưa được chấp nhận.') : null,
-          h('p', { style: 'margin:18px 0 8px;font-size:13px' }, 'Bạn là giáo viên?'),
-          h('button', { class: 'btn sm', id: 'xinGV', onclick: act(async () => { await xinLamGV(); veKhung(); await veLop(); }) }, 'Gửi yêu cầu làm giáo viên')]));
+        : [st.me.yeu_cau_gv === 'tu_choi' ? h('p', { style: 'margin-bottom:14px', id: 'biTuChoi' }, 'Yêu cầu làm giáo viên của bạn chưa được chấp nhận.') : null,
+          h('p', {}, 'Bạn chưa ở nhóm lớp nào. Nhập mã lớp học giáo viên gửi để xin vào lớp.'),
+          formMaLop(() => veLop()), dsChoVao()]));
     return;
   }
   const than = h('div', { id: 'than' }, h('p', { class: 'muted' }, 'Đang tải…'));
   const tabs = [['hop', 'Cuộc họp'], ['bt', 'Bài tập']].concat(laGV() ? [['hs', 'Học sinh']] : []);
   root.replaceChildren(
     h('div', { class: 'head' }, avatar(st.cls.name), h('div', { class: 'grow' }, h('h1', {}, st.cls.name),
-      h('p', { class: 'muted' }, 'Giáo viên: ' + st.cls.teacher_name)),
+      laGV() ? h('p', { class: 'muted malop' }, 'Mã lớp học: ', h('b', { id: 'maLopHoc' }, st.cls.code),
+        h('button', { class: 'btn sm', id: 'chepMa', title: 'Sao chép mã lớp học', onclick: act(async () => { await navigator.clipboard.writeText(st.cls.code); toast('Đã sao chép mã lớp học.'); }) }, 'Sao chép'))
+        : h('p', { class: 'muted' }, 'Giáo viên: ' + st.cls.teacher_name)),
       laGV() ? h('button', { class: 'btn sm', onclick: hopSuaLop }, 'Sửa nhóm') : null),
-    h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, t))),
+    h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, t,
+      k === 'hs' ? h('span', { class: 'num' + (xinCua(st.cls.id).length ? '' : ' hidden'), id: 'soXin' }, xinCua(st.cls.id).length) : null))),
     than);
   try {
     const el = await (st.bai ? veBai() : st.tab === 'bt' ? veDsBai() : st.tab === 'hs' ? veHocSinh() : veHop());
@@ -209,6 +218,57 @@ async function veLop() {
     console.warn(e);
     if (seq === st.seq) than.replaceChildren(h('p', { class: 'err' }, loi(e)), h('button', { class: 'btn sm', onclick: veLop }, 'Thử lại'));
   }
+}
+
+/* ---------- Vào lớp bằng mã lớp học ---------- */
+const xinCua = lop => st.xin.filter(x => x.class_id === lop);
+function formMaLop(xong) {
+  const o = h('input', { class: 'field', id: 'maLop', maxlength: 12, required: true, autocomplete: 'off', spellcheck: 'false', placeholder: 'Mã lớp học', 'aria-label': 'Mã lớp học' });
+  const err = h('p', { class: 'err', role: 'alert' });
+  return h('form', { class: 'formma', onsubmit: act(async () => {
+    const ma = o.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (ma.length === 6) throw new Error('Mã lớp học gồm 7 ký tự. Mã 6 ký tự là mã phòng họp.');
+    if (ma.length !== 7) throw new Error('Mã lớp học gồm 7 ký tự.');
+    const r = await run(sb.rpc('xin_vao_lop', { p_code: ma }));
+    toast(r.trang_thai === 'da_vao' ? `Bạn đã ở trong lớp ${r.ten}.` : `Đã gửi yêu cầu vào lớp ${r.ten}. Chờ giáo viên đồng ý.`);
+    await taiLop(); await xong();
+  }, err) }, h('div', { class: 'row' }, h('div', { class: 'grow' }, o), h('button', { class: 'btn primary', type: 'submit' }, 'Xin vào lớp')), err);
+}
+function dsChoVao() {
+  return h('div', { id: 'choVao' }, st.choVao.map(y => h('div', { class: 'item' },
+    h('span', { class: 'two' }, h('b', {}, y.class_name), h('small', {}, 'Giáo viên: ' + y.teacher_name)),
+    y.status === 'cho' ? h('span', { class: 'chip b' }, 'Chờ giáo viên đồng ý') : h('span', { class: 'chip r' }, 'Chưa được đồng ý'))));
+}
+function hopVaoLop() {
+  const d = hop('Vào lớp bằng mã', h('p', { class: 'muted', style: 'margin:6px 0 14px' }, 'Nhập mã lớp học giáo viên gửi. Giáo viên đồng ý là lớp hiện ra.'),
+    formMaLop(async () => { d.close(); veNav(); if (!st.cls) await veLop(); }), dsChoVao(),
+    h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Đóng')));
+}
+// Giáo viên: báo khi có học sinh mới xin vào lớp
+async function taiXinVao() {
+  const ds = await run(sb.rpc('ds_xin_vao_lop')), khoa = x => x.class_id + x.email + x.requested_at, moi = ds.filter(x => !st.daBao.has(khoa(x)));
+  st.xin = ds; moi.forEach(x => st.daBao.add(khoa(x)));
+  if (moi.length) toast(moi.length === 1 ? `${moi[0].full_name} xin vào lớp. Xem ở tab Học sinh.` : `Có ${moi.length} học sinh xin vào lớp. Xem ở tab Học sinh.`);
+}
+function veXinVao() {
+  const o = document.getElementById('xinVao'); if (!o || !st.cls) return;
+  const lop = st.cls.id, ds = xinCua(lop);
+  const traLoi = (cac, dongY) => act(async () => {
+    if (!dongY && !confirm(`Từ chối ${cac[0].full_name} (${cac[0].email}) vào lớp?`)) return;
+    const giu = (document.getElementById('themEmail') || {}).value;           // không làm mất Gmail đang gõ dở
+    try { for (const x of cac) await run(sb.rpc('tra_loi_vao_lop', { p_class: lop, p_email: x.email, p_dong_y: dongY })); }
+    finally {
+      await taiXinVao(); veNav();
+      if (st.cls && st.cls.id === lop && st.tab === 'hs') { await veLop(); const t = document.getElementById('themEmail'); if (t && giu) t.value = giu; }
+    }
+    toast(!dongY ? `Đã từ chối ${cac[0].full_name}.` : cac.length > 1 ? `Đã cho ${cac.length} học sinh vào lớp.` : `${cac[0].full_name} đã vào lớp.`);
+  });
+  o.replaceChildren(...(ds.length ? [h('div', { class: 'row' }, h('p', { class: 'sec grow' }, `Xin vào lớp (${ds.length})`),
+    ds.length > 1 ? h('button', { class: 'btn sm', id: 'dongYHet', onclick: traLoi(ds, true) }, 'Đồng ý tất cả') : null),
+  ...ds.map(x => h('div', { class: 'item', 'data-xin': x.email }, avatar(x.full_name, true),
+    h('span', { class: 'two' }, h('b', {}, x.full_name), h('small', {}, x.email)),
+    h('button', { class: 'btn sm', onclick: traLoi([x], false) }, 'Từ chối'),
+    h('button', { class: 'btn sm primary', onclick: traLoi([x], true) }, 'Đồng ý')))] : []).flat().filter(Boolean));
 }
 
 /* ---------- Nhóm lớp ---------- */
@@ -309,7 +369,8 @@ async function taiHocSinh(lop) {
 async function veHocSinh() {
   const lop = st.cls.id, ds = await taiHocSinh(lop);
   const o = h('textarea', { class: 'field', id: 'themEmail', placeholder: 'an@gmail.com\nbinh@gmail.com' }), err = h('p', { class: 'err' });
-  return [
+  setTimeout(veXinVao);                                    // vẽ sau khi khung đã nằm trên trang
+  return [h('div', { id: 'xinVao' }),
     h('form', { class: 'card', onsubmit: act(async () => {
       const nhap = [...new Set(o.value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
       const sai = nhap.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -333,7 +394,7 @@ async function veHocSinh() {
         await run(sb.from('class_members').delete().eq('class_id', lop).eq('email_key', m.email_key));
         await veLop();
       }) }, 'Đưa ra khỏi nhóm')))
-      : h('div', { class: 'empty' }, 'Nhóm chưa có học sinh. Dán Gmail của các em vào ô ở trên.')];
+      : h('div', { class: 'empty' }, 'Nhóm chưa có học sinh. Gửi mã lớp học ' + st.cls.code + ' cho các em, hoặc dán Gmail vào ô ở trên.')];
 }
 
 /* ---------- Tab Cuộc họp ---------- */
@@ -512,13 +573,15 @@ async function capNhat() {
         toast(me.is_teacher ? 'Bạn đã được cấp quyền giáo viên. Bấm "+ Tạo nhóm" để bắt đầu.' : 'Yêu cầu làm giáo viên chưa được chấp nhận.');
       }
     }
-    const cu = JSON.stringify([st.classes, st.live]);
+    const chup = () => JSON.stringify([st.classes, st.live, st.xin, st.choVao]), cu = chup(), lopCu = st.classes;
     await taiLop();
     if (!st.me) return;
-    if (cu !== JSON.stringify([st.classes, st.live])) {
+    if (cu !== chup()) {
+      const vao = st.me.is_teacher ? null : st.classes.find(c => !lopCu.some(x => x.id === c.id));
+      if (vao) toast(`Bạn đã được vào lớp ${vao.name}.`);
       const con = st.cls && st.classes.find(c => c.id === st.cls.id);
       if (!con) return moLop((st.classes[0] || {}).id);
-      st.cls = con; veNav();
+      st.cls = con; veNav(); veXinVao();
       if (st.tab === 'hop' && !((document.getElementById('tenHop') || {}).value && !st.live[con.id])) return veLop();
     }
     // Danh sách bài tập và bảng bài nộp cập nhật luôn; trang đang gõ bài làm thì không đụng tới
