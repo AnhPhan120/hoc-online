@@ -359,25 +359,22 @@ $('nameInput').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
 });
-/* ---------- 2 link: chủ trì (chỉ Tạo lớp học) / học viên (chỉ Vào lớp học) ----------
-   Link học viên : .../hoc-online/            (hoặc .../hoc-online/#MÃPHÒNG – điền sẵn mã)
-   Link chủ trì  : .../hoc-online/chu-tri/    (chuyển sang .../hoc-online/?chu-tri)      */
+/* ---------- Phòng họp: chỉ mở từ trang nhóm lớp (link duy nhất .../hoc-online/) ----------
+   Giáo viên: phong/?chu-tri&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/#MÃPHÒNG
+   Chưa đăng nhập, hoặc mở phòng mà không thuộc nhóm nào → đưa về trang chính.              */
 const PAGE = new URLSearchParams(location.search).has('chu-tri') ? 'host' : 'student';
-const BASE_URL = location.protocol.startsWith('http') ? location.origin + location.pathname : '';
-const HOST_URL = BASE_URL ? BASE_URL + 'chu-tri/' : '?chu-tri';
-function studentLink(code) { return (BASE_URL || location.href.split(/[?#]/)[0]) + (code ? '#' + code : ''); }
+const daDangNhap = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
+if (!daDangNhap || (PAGE === 'host' && !new URLSearchParams(location.search).get('lop'))) location.replace('../');
 $('lobby').classList.add(PAGE === 'host' ? 'page-host' : 'page-student');
 document.title = PAGE === 'host' ? 'Lớp học P2P – Chủ trì' : 'Lớp học P2P – Học viên';
 const hashCode = PAGE === 'host' ? '' : location.hash.replace('#', '').trim().toUpperCase();
 if (hashCode) $('codeInput').value = hashCode;
-$('toHostPage').href = HOST_URL;
-$('toStudentPage').href = studentLink('');
 // Mở bằng link mời → màn hình "Tham gia lớp học", hỏi tên ngay
 function setInviteMode(on) {
   $('lobby').classList.toggle('invite', on);
   if (PAGE === 'host') {
     $('lobbyTitle').textContent = 'Tạo lớp học';
-    $('lobbySub').textContent = 'Trang dành cho người chủ trì. Tạo phòng rồi gửi mã hoặc link học viên cho mọi người.';
+    $('lobbySub').textContent = 'Tạo phòng xong là học sinh trong nhóm thấy nút Tham gia.';
     return;
   }
   $('lobbyTitle').textContent = 'Vào lớp học';
@@ -394,9 +391,9 @@ const hopReady = PAGE === 'host' && new URLSearchParams(location.search).get('lo
     if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
     document.head.appendChild(el);
   });
-  await nap('lop/config.js');
+  await nap('../lop/config.js');
   await nap('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js', 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p');
-  await nap('lop/hop.js');
+  await nap('../lop/hop.js');
   LopHop.tenLop().then(t => { if (t) $('lobbySub').textContent = 'Cuộc họp của ' + t + '. Bấm Tạo phòng là học sinh trong nhóm thấy nút Tham gia.'; }).catch(() => {});
   return true;
 })() : null;
@@ -669,12 +666,6 @@ $('hEnd').onclick = async () => {
 };
 $('hRec').onclick = () => REC.recorder ? stopRecording() : openRecDialog();
 $('hBg').onclick = () => toggleBgPanel();
-// Sao chép LINK HỌC VIÊN (đã kèm mã phòng – học viên mở là điền sẵn mã)
-$('copyLinkBtn').onclick = async () => {
-  const link = studentLink(state.code);
-  try { await navigator.clipboard.writeText(link); toast('Đã sao chép link học viên: ' + link); }
-  catch (e) { prompt('Sao chép link này gửi cho học viên:', link); }
-};
 // Chỉ sao chép MÃ PHÒNG (không phải link)
 $('copyBtn').onclick = async () => {
   try { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng: ' + state.code); }

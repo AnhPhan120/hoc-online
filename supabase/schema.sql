@@ -7,7 +7,8 @@
 --   * Chưa đăng nhập        → không đọc / ghi được gì.
 --   * Học sinh              → chỉ thấy nhóm lớp có mình, và CHỈ bài nộp của chính mình.
 --   * Giáo viên             → chỉ quản lý nhóm lớp do mình tạo.
---   * Quyền giáo viên       → chỉ cấp được trong SQL Editor (xem file cap-quyen-giao-vien.sql).
+--   * Quản trị viên         → người duy nhất cấp / thu hồi quyền giáo viên (ngay trên web).
+--   * Quyền quản trị viên   → chỉ đặt được trong SQL Editor (xem file quan-tri-vien.sql).
 -- =====================================================================
 
 create schema if not exists private;
@@ -28,6 +29,12 @@ $$;
 create table if not exists private.teachers (
   email_key text primary key,
   added_at  timestamptz not null default now()
+);
+
+alter table private.teachers add column if not exists email text;
+
+create table if not exists private.admins (
+  email_key text primary key
 );
 
 create table if not exists public.profiles (
@@ -99,14 +106,20 @@ language sql stable security definer set search_path = '' as $$
   limit 1
 $$;
 
+create or replace function private.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.admins a where a.email_key = private.my_key())
+$$;
+
 create or replace function private.is_teacher() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.teachers t where t.email_key = private.my_key())
+  select private.is_admin() or exists (select 1 from private.teachers t where t.email_key = private.my_key())
 $$;
 
 create or replace function private.owns_class(c uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.classes k where k.id = c and k.teacher_id = auth.uid())
+  -- bị thu hồi quyền giáo viên thì mất luôn quyền với các nhóm đã tạo
+  select private.is_teacher() and exists (select 1 from public.classes k where k.id = c and k.teacher_id = auth.uid())
 $$;
 
 create or replace function private.in_class(c uuid) returns boolean
@@ -226,6 +239,7 @@ grant execute on function public.dang_mo(public.meetings) to authenticated;
 
 -- ---------- Bật bảo mật cấp hàng (RLS) ----------
 alter table private.teachers     enable row level security;
+alter table private.admins       enable row level security;
 alter table public.profiles      enable row level security;
 alter table public.classes       enable row level security;
 alter table public.class_members enable row level security;
@@ -239,15 +253,15 @@ create policy xem on public.profiles for select to authenticated
 
 drop policy if exists xem on public.classes;
 create policy xem on public.classes for select to authenticated
-  using (teacher_id = (select auth.uid()) or private.in_class(id));
+  using ((teacher_id = (select auth.uid()) and (select private.is_teacher())) or private.in_class(id));
 drop policy if exists tao on public.classes;
 create policy tao on public.classes for insert to authenticated
   with check (teacher_id = (select auth.uid()) and (select private.is_teacher()));
 drop policy if exists sua on public.classes;
 create policy sua on public.classes for update to authenticated
-  using (teacher_id = (select auth.uid())) with check (teacher_id = (select auth.uid()));
+  using (private.owns_class(id)) with check (teacher_id = (select auth.uid()));
 drop policy if exists xoa on public.classes;
-create policy xoa on public.classes for delete to authenticated using (teacher_id = (select auth.uid()));
+create policy xoa on public.classes for delete to authenticated using (private.owns_class(id));
 
 -- Học sinh không thấy danh sách email của cả lớp, chỉ thấy dòng của mình
 drop policy if exists xem on public.class_members;
@@ -316,7 +330,33 @@ begin
   if e is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
   insert into public.profiles (id, email, email_key, full_name) values (auth.uid(), e, private.email_key(e), n)
     on conflict (id) do update set email = excluded.email, email_key = excluded.email_key, full_name = excluded.full_name;
-  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher());
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin());
+end $$;
+
+-- Quản trị viên: xem, cấp và thu hồi quyền giáo viên
+create or replace function public.ds_giao_vien() returns table (email text, full_name text, added_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
+  return query select coalesce(t.email, t.email_key),
+      (select p.full_name from public.profiles p where p.email_key = t.email_key limit 1), t.added_at
+    from private.teachers t order by t.added_at;
+end $$;
+
+create or replace function public.cap_giao_vien(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
+  if trim(p_email) !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Email chưa đúng'; end if;
+  insert into private.teachers (email_key, email) values (private.email_key(p_email), lower(trim(p_email)))
+    on conflict (email_key) do update set email = excluded.email;
+end $$;
+
+create or replace function public.thu_hoi_giao_vien(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền quản trị'; end if;
+  delete from private.teachers where email_key = private.email_key(p_email);
 end $$;
 
 -- Chấm bài. Để trống điểm và nhận xét (p_done = false) là trả bài về cho học sinh sửa tiếp
@@ -330,8 +370,10 @@ begin
   if not found then raise exception 'Bạn không có quyền chấm bài này'; end if;
 end $$;
 
-revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean) from public, anon;
-grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean) to authenticated;
+revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
+  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text) from public, anon;
+grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
+  public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text) to authenticated;
 
 -- ---------- Kho file (riêng tư, tối đa 20 MB mỗi file) ----------
 insert into storage.buckets (id, name, public, file_size_limit) values

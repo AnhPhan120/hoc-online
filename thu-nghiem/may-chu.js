@@ -1,5 +1,5 @@
 // MÔI TRƯỜNG THỬ NGHIỆM: chạy cả trang web + Supabase giả lập ngay trên máy, không đụng tới dữ liệu thật.
-//   cd thu-nghiem && npm install && npm start  →  mở http://localhost:5180/lop/
+//   cd thu-nghiem && npm install && npm start  →  mở http://localhost:5180/
 // Dữ liệu nằm trong bộ nhớ, tắt đi là mất. Quy tắc bảo mật lấy đúng từ supabase/schema.sql.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -37,8 +37,11 @@ async function rest(req, url, body, uid) {
   const q = url.searchParams, dich = url.pathname.slice('/rest/v1/'.length), p = [];
   if (dich.startsWith('rpc/')) {
     const d = body.length ? JSON.parse(body) : {};
-    const sql = `select public.${ten(dich.slice(4))}(${Object.entries(d).map(([k, v]) => `${ten(k)} => $${p.push(v)}`).join(',')}) as r`;
-    return (await voiQuyen(db, uid, t => t.query(sql, p))).rows[0].r;
+    const goi = `public.${ten(dich.slice(4))}(${Object.entries(d).map(([k, v]) => `${ten(k)} => $${p.push(v)}`).join(',')})`;
+    // hàm trả về bảng → danh sách; hàm thường → một giá trị (giống Supabase)
+    const bang = (await db.query('select proretset from pg_proc where proname = $1', [dich.slice(4)])).rows[0]?.proretset;
+    const { rows } = await voiQuyen(db, uid, t => t.query(bang ? `select * from ${goi}` : `select ${goi} as r`, p));
+    return bang ? rows : rows[0].r;
   }
   const t = ten(dich), tra = /return=representation/.test(req.headers.prefer || '') ? ` returning ${cot(q, dich)}` : '';
   let sql;
@@ -82,7 +85,7 @@ function trangTaiKhoan(ve) {
   return `<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><title>Tài khoản thử nghiệm</title>
 <body style="font:16px system-ui;background:#f4f6fb;display:grid;place-items:center;min-height:100vh;margin:0"><div style="background:#fff;padding:28px;border-radius:16px;width:360px">
 <h2 style="margin:0 0 6px">Chọn tài khoản thử nghiệm</h2><p style="color:#667">Đây là trang giả lập, không phải đăng nhập Google thật.</p>
-${TAI_KHOAN.map(u => `<a id="tk-${u.email.split('@')[0].replace('.', '-')}" href="${ve}${ve.includes('?') ? '&' : '?'}code=${u.id}" style="display:block;padding:12px;border:1px solid #dde;border-radius:10px;margin-top:8px;text-decoration:none;color:#223"><b>${u.name}</b> ${u.gv ? '(giáo viên)' : '(học sinh)'}<br><small>${u.email}</small></a>`).join('')}</div></body></html>`;
+${TAI_KHOAN.map(u => `<a id="tk-${u.email.split('@')[0].replace('.', '-')}" href="${ve}${ve.includes('?') ? '&' : '?'}code=${u.id}" style="display:block;padding:12px;border:1px solid #dde;border-radius:10px;margin-top:8px;text-decoration:none;color:#223"><b>${u.name}</b> ${u.qt ? '(quản trị viên)' : u.gv ? '(giáo viên)' : '(học sinh)'}<br><small>${u.email}</small></a>`).join('')}</div></body></html>`;
 }
 
 http.createServer(async (req, res) => {
@@ -108,7 +111,7 @@ http.createServer(async (req, res) => {
     if (P === '/lop/config.js') { res.writeHead(200, { ...H, 'content-type': 'text/javascript' }); return res.end(`window.LOP_CONFIG={url:${JSON.stringify(URL_GOC)},key:'khoa-thu-nghiem'};`); }
     // File tĩnh: chỉ đúng những gì trang web thật cũng công khai
     const f = decodeURIComponent(P.endsWith('/') ? P + 'index.html' : P);
-    if (!/^\/(index\.html|app\.js|chu-tri\/index\.html|lop\/[a-z]+\.(html|js|css))$/.test(f)) { res.writeHead(404); return res.end(); }
+    if (!/^\/(index\.html|phong\/(index\.html|app\.js)|chu-tri\/index\.html|lop\/[a-z]+\.(html|js|css))$/.test(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { ...H, 'content-type': MIME[path.extname(f)] + '; charset=utf-8' }); fs.createReadStream(path.join(GOC, f)).pipe(res);
   } catch (e) { json(e.status || (e.code === '42501' ? 403 : 400), { message: e.message, code: e.code }); }
-}).listen(PORT, 'localhost', () => console.log(`Môi trường thử nghiệm: ${URL_GOC}/lop/`));
+}).listen(PORT, 'localhost', () => console.log(`Môi trường thử nghiệm: ${URL_GOC}/`));

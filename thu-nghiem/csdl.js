@@ -5,6 +5,7 @@ import fs from 'node:fs';
 
 const SCHEMA = new URL('../supabase/schema.sql', import.meta.url);
 export const TAI_KHOAN = [
+  { id: '00000000-0000-4000-8000-0000000000ad', email: 'quan.tri@gmail.com', name: 'Quản Trị', qt: true },
   { id: '00000000-0000-4000-8000-000000000001', email: 'co.lan@gmail.com', name: 'Cô Lan', gv: true },
   { id: '00000000-0000-4000-8000-000000000002', email: 'thay.minh@gmail.com', name: 'Thầy Minh', gv: true },
   { id: '00000000-0000-4000-8000-00000000000a', email: 'an.nguyen@gmail.com', name: 'Nguyễn Văn An' },
@@ -36,7 +37,8 @@ export async function taoDb() {
   for (const u of TAI_KHOAN) {
     await db.query('insert into auth.users values ($1,$2)', [u.id, u.email]);
     await db.query('insert into auth.identities values ($1,$2,$3)', [u.id, 'google', { email: u.email, full_name: u.name }]);
-    if (u.gv) await db.query('insert into private.teachers (email_key) values (private.email_key($1))', [u.email]);
+    if (u.gv) await db.query('insert into private.teachers (email_key, email) values (private.email_key($1), $1)', [u.email]);
+    if (u.qt) await db.query('insert into private.admins values (private.email_key($1))', [u.email]);
   }
   return db;
 }

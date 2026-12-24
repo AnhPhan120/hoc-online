@@ -1,7 +1,7 @@
 // Kiểm thử quy tắc bảo mật trực tiếp trên database: đóng vai kẻ gian, bỏ qua giao diện web.
 import { taoDb, voiQuyen, TAI_KHOAN } from './csdl.js';
 const db = await taoDb();
-const [lan, minh, an, binh, chi] = TAI_KHOAN.map(u => u.id);
+const [qt, lan, minh, an, binh, chi] = TAI_KHOAN.map(u => u.id);
 let dat = 0, hong = 0;
 const check = (ok, t) => { ok ? dat++ : hong++; console.log((ok ? 'ĐẠT  ' : 'HỎNG ') + t); };
 const q = (uid, sql, p) => voiQuyen(db, uid, tx => tx.query(sql, p)).then(r => r.rows);
@@ -79,6 +79,12 @@ await chan('An tạo nhóm lớp', an, `insert into classes (name) values ('Lớ
 await chan('An tự thêm mình vào lớp 2', an, `insert into class_members (class_id,email) values ($1,'an.nguyen@gmail.com')`, [l2.id]);
 await chan('An tự cấp quyền giáo viên', an, `insert into private.teachers (email_key) values ('annguyen@gmail.com')`);
 await chan('An đọc danh sách giáo viên', an, `select * from private.teachers`);
+for (const [ai, uid] of [['An', an], ['Cô Lan (giáo viên)', lan], ['Chưa đăng nhập', null]]) {
+  await chan(ai + ' cấp quyền giáo viên', uid, `select cap_giao_vien('an.nguyen@gmail.com')`);
+  await chan(ai + ' thu hồi quyền giáo viên', uid, `select thu_hoi_giao_vien('thay.minh@gmail.com')`);
+  await chan(ai + ' xem danh sách giáo viên', uid, `select * from ds_giao_vien()`);
+}
+await chan('Cô Lan tự làm quản trị viên', lan, `insert into private.admins values ('colan@gmail.com')`);
 await chan('An sửa tên lớp', an, `update classes set name='x'`);
 await chan('An tạo cuộc họp giả', an, `insert into meetings (class_id,code) values ($1,'ZZZ999')`, [l1.id]);
 await chan('An giao bài tập', an, `insert into assignments (class_id,title) values ($1,'x')`, [l1.id]);
@@ -88,6 +94,20 @@ check((await q(lan, 'select 1 from profiles')).length === 4, 'Giáo viên thấy
 for (const t of ['profiles', 'classes', 'class_members', 'meetings', 'assignments', 'submissions'])
   await chan('Chưa đăng nhập đọc bảng ' + t, null, `select * from ${t}`);
 await chan('Chưa đăng nhập gọi hàm vao_he_thong', null, `select vao_he_thong()`);
+
+// ---- Quản trị viên ----
+check((await q(qt, 'select * from ds_giao_vien()')).length === 2, 'Quản trị viên thấy danh sách 2 giáo viên');
+await q(qt, `select cap_giao_vien('Chi.Le@gmail.com')`);
+check(await vai(chi), 'Quản trị viên cấp quyền thì Chi thành giáo viên');
+await q(qt, `select thu_hoi_giao_vien('chile@gmail.com')`);
+check(!await vai(chi), 'Quản trị viên thu hồi thì Chi hết quyền');
+await q(qt, `select thu_hoi_giao_vien('co.lan@gmail.com')`);
+check(!(await q(lan, 'select 1 from classes')).length && !(await q(lan, 'select 1 from submissions')).length, 'Bị thu hồi quyền thì cô Lan không còn xem được lớp và bài nộp');
+await chan('Cô Lan xóa lớp sau khi bị thu hồi quyền', lan, 'delete from classes');
+check((await q(an, 'select 1 from classes')).length === 1, 'Học sinh của lớp đó vẫn thấy lớp');
+await q(qt, `select cap_giao_vien('co.lan@gmail.com')`);
+check((await q(lan, 'select 1 from classes')).length === 2, 'Cấp lại quyền thì cô Lan có lại đủ lớp');
+check((await q(qt, 'select 1 from submissions')).length === 0, 'Quản trị viên không xem bài nộp của lớp người khác');
 
 // ---- Tài khoản không phải Google mạo danh email ----
 const gia = '00000000-0000-4000-8000-0000000000ff';

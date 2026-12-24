@@ -19,22 +19,21 @@ máy chủ "mai mối" miễn phí của PeerJS để các máy tìm thấy nhau
 - Bố cục: chưa share thì camera chia lưới; khi share thì màn hình share ở khung lớn bên trái,
   camera xếp cột dọc bên phải.
 
-## Hai link
-- **Người chủ trì:** https://anhphan120.github.io/hoc-online/chu-tri/ – chỉ có phần **Tạo lớp học**.
-- **Người tham gia:** https://anhphan120.github.io/hoc-online/ – chỉ có phần **Vào lớp học**.
+## Một link cho tất cả
+**https://anhphan120.github.io/hoc-online/** – mọi người đăng nhập bằng Gmail, web tự hiện đúng phần của từng người:
+- **Quản trị viên:** cấp và thu hồi quyền giáo viên (nút **Quản lý giáo viên**).
+- **Giáo viên:** tạo nhóm lớp, thêm học sinh, mở cuộc họp, giao và chấm bài.
+- **Học sinh:** thấy nhóm lớp của mình, bấm **Tham gia** cuộc họp, làm và nộp bài.
 
-Hai link dùng chung một hệ thống: phòng tạo ở link chủ trì thì vào được bằng link người tham gia.
-
-## Cách dùng
+## Cách dùng phòng họp
 1. Mở trang bằng Chrome hoặc Edge trên máy tính.
-2. Chủ phòng mở **link chủ trì**, nhập tên → **Tạo phòng**. Bấm **Link học viên** (link đã kèm mã phòng)
-   hoặc biểu tượng sao chép cạnh mã phòng (chỉ chép mã) → gửi cho học viên.
-3. Học viên mở **link người tham gia** (hoặc link học viên đã kèm mã), nhập tên và mã phòng → **Vào phòng** → cho phép camera.
+2. Giáo viên vào nhóm lớp → **Tạo cuộc họp** → **Tạo phòng**.
+3. Học sinh trong nhóm bấm **Tham gia** → **Vào phòng** → cho phép camera.
 4. Khi chia sẻ, chọn **Thẻ (Tab)** hoặc **Toàn màn hình** và bật **"Chia sẻ âm thanh"**.
 
 Phòng phù hợp khoảng 10–15 học viên (giới hạn bởi tốc độ tải lên của chủ phòng).
 
-## Nhóm lớp, cuộc họp và bài tập (`/lop/`)
+## Nhóm lớp, cuộc họp và bài tập
 - **Đăng nhập bằng Gmail.** Giáo viên tạo nhóm lớp và thêm học sinh bằng Gmail; học sinh chỉ thấy nhóm có mình.
 - **Cuộc họp theo nhóm:** giáo viên bấm **Tạo cuộc họp** trong nhóm, học sinh của nhóm đó thấy nút **Tham gia**.
 - **Bài tập:** giao bài kèm file và hạn nộp, học sinh nộp ngay trên web, giáo viên chấm điểm hoặc trả bài để sửa.
@@ -43,17 +42,17 @@ Phòng phù hợp khoảng 10–15 học viên (giới hạn bởi tốc độ t
 
 ### Cài đặt Supabase (làm một lần)
 1. **SQL Editor:** dán toàn bộ `supabase/schema.sql` rồi bấm Run.
-2. **SQL Editor:** dán `supabase/cap-quyen-giao-vien.sql`, thay bằng Gmail của giáo viên rồi bấm Run.
+2. **SQL Editor:** dán `supabase/quan-tri-vien.sql`, thay bằng Gmail của quản trị viên rồi bấm Run.
 3. **Google Cloud Console:** tạo OAuth Client loại *Web application*, Authorized redirect URI là
    `https://ghpeiitejdvjqmsicacb.supabase.co/auth/v1/callback`. Ở mục Audience chọn *External* và bấm *Publish app*.
 4. **Supabase → Authentication → Sign In / Providers → Google:** bật lên, dán Client ID và Client Secret. Tắt *Email*.
 5. **Supabase → Authentication → URL Configuration:** đặt Site URL và thêm Redirect URL
-   `https://anhphan120.github.io/hoc-online/lop/`.
+   `https://anhphan120.github.io/hoc-online/`.
 
 ### Môi trường thử nghiệm trên máy
 ```
 cd thu-nghiem
 npm install
-npm start      # mở http://localhost:5180/lop/ , tài khoản giả, không đụng dữ liệu thật
+npm start      # mở http://localhost:5180/ , tài khoản giả, không đụng dữ liệu thật
 npm test       # kiểm thử quy tắc bảo mật
 ```
