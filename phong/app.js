@@ -1497,7 +1497,7 @@ function enterStudentView() {
   updateStudentMic();
   applyCamGate();
   S.gateTimer = setInterval(applyCamGate, 1000);
-  window.addEventListener('beforeunload', () => { try { S.conn.send({ type: 'bye' }); } catch (e) {} });
+  window.addEventListener('pagehide', () => { try { S.conn.send({ type: 'bye' }); } catch (e) {} });      // chỉ báo khi rời thật: lúc trình duyệt hỏi "Rời trang?" em có thể bấm Hủy
 }
 
 function onHostStream(s) {

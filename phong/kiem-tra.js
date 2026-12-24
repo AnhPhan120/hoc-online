@@ -87,7 +87,7 @@ const KT = (() => {
     if (Date.now() - G.bangLuc > 8000) { G.bangLuc = Date.now(); taiBang(); }
     if (G.chay.gs) for (const [id, x] of G.nguoi) {                         // máy học sinh im lặng quá lâu = giám sát đã dừng
       if (x.nop || !x.song || !H.participants.has(id) || Date.now() - x.song < 35000) continue;
-      x.song = 0; them(id, 'mat');
+      x.song = 0; if (!conNoiKhac(id)) them(id, 'mat');
     }
   }
   async function taiBang() {
@@ -118,10 +118,10 @@ const KT = (() => {
   const chuCanh = c => VIEC[c.loai](c) + (c.lan > 1 ? ` (${c.lan} lần)` : '');
   function baoCanh(m) {
     let c = G.canh.find(x => x.ai === m.ai && x.loai === m.loai);
-    if (c) { c.lan++; c.luc = Date.now(); c.dang = !!m.dang; }
+    if (c) { c.lan++; c.luc = Date.now(); c.dang = !!m.dang; G.canh = [c, ...G.canh.filter(x => x !== c)]; }      // vừa xảy ra thì lên đầu
     else G.canh.unshift(c = { stt: ++G.stt, lan: 1, luc: Date.now(), giay: 0, ...m });
     if (m.giay) c.giay = m.giay;
-    if ($('ktPane').classList.contains('hidden') || chatPanelHidden()) toast(`${tenCua(c.ai)}: ${chuCanh(c)}`, 5000);
+    if (m.dang || $('ktPane').classList.contains('hidden') || chatPanelHidden()) toast(`${tenCua(c.ai)}: ${chuCanh(c)}`, 5000);
     vePane(); veTatCaO(); return c;
   }
   const tenCua = ai => { const d = G.bang.find(x => x.student_id === ai); if (d) return d.full_name; for (const x of G.nguoi.values()) if (x.ticket === ai) return x.ten; return 'Học sinh'; };
@@ -133,7 +133,7 @@ const KT = (() => {
     if (!G.chay) return;
     const x = G.nguoi.get(p.id), n = Math.max(0, Math.min(99999, Math.round(Number(d.n)) || 0));
     if (d.v === 'toi') {
-      if (typeof d.ticket !== 'string' || [...G.nguoi].some(([id, y]) => id !== p.id && y.ticket === d.ticket && H.participants.has(id))) return;
+      if (typeof d.ticket !== 'string') return;                                          // vào lại khi kết nối cũ còn treo: nhận cả hai, cảnh báo ghi chung cho một em
       G.nguoi.set(p.id, { ticket: d.ticket, ten: p.name, n: 0, nop: false, song: Date.now() + 60000 }); G.bangLuc = 0; veO(p); return;
     }
     if (!x) return;
@@ -147,7 +147,8 @@ const KT = (() => {
   }
   function hostNguoiMoi(p) { if (G.chay) sendTo(p, tinMo()); }
   function hostCam(p) { const x = G.nguoi.get(p.id); if (x && x.cam !== false && !p.cam) them(p.id, 'tatcam'); if (x) x.cam = p.cam; }
-  function hostRoi(p) { if (G.nguoi.has(p.id)) { them(p.id, 'roi'); G.nguoi.delete(p.id); } }
+  const conNoiKhac = id => { const x = G.nguoi.get(id); return !!x && [...G.nguoi].some(([k, y]) => k !== id && y.ticket === x.ticket && H.participants.has(k)); };      // em đó đang có mặt bằng kết nối khác
+  function hostRoi(p) { if (G.nguoi.has(p.id)) { if (!conNoiKhac(p.id)) them(p.id, 'roi'); G.nguoi.delete(p.id); } }
 
   // Trong giờ kiểm tra, tin của học sinh chỉ mình giáo viên (và em đó) thấy
   function hoiRieng(p, text) {
@@ -221,7 +222,7 @@ const KT = (() => {
      HỌC SINH
      ========================================================= */
   const T = { mo: null, sb: null, dang: false, xong: false, cau: [], o: 0, dau: new Set(), xem: {}, cho: new Map(), het: 0, lech: 0, ketNoiMat: '', nhip: null, hoiLuc: 0, nhac: 0, dangLuu: null, gsBat: false, di: null };
-  const gui = m => { try { if (S.conn && S.conn.open) S.conn.send({ type: 'kt', ...m }); } catch (e) {} };
+  const gui = m => { try { if (S.conn && S.conn.open) { S.conn.send({ type: 'kt', ...m }); return true; } } catch (e) {} return false; };
   const conT = () => T.het - (Date.now() + T.lech);
   const co = c => c.tra_loi != null && c.tra_loi !== '';
   const daLam = () => T.cau.filter(co).length;
@@ -273,7 +274,7 @@ const KT = (() => {
       T.cau = k.cau; T.het = new Date(k.het_luc).getTime(); T.lech = new Date(k.bay_gio).getTime() - Date.now(); T.dang = true; T.ticket = k.ticket; T.mo.gs = k.giam_sat;
       try { T.xem = JSON.parse(sessionStorage.getItem('kt-xem-' + T.mo.id)) || {}; } catch (e) { T.xem = {}; }
       T.o = Math.max(0, T.cau.findIndex(c => !co(c))); T.xemTu = Date.now(); T.luuLuc = null; T.loiLuu = '';
-      gui({ v: 'toi', ticket: T.ticket }); gui({ v: 'tien', n: daLam() });
+      gui({ v: 'toi', ticket: T.ticket }); gui({ v: 'tien', n: daLam() }); baoBu();
       if (T.mo.gs) GS.bat();
       veDe();
     } catch (e) { console.warn(e); veChao(loi(e)); }
@@ -399,10 +400,23 @@ const KT = (() => {
   window.addEventListener('beforeunload', e => { if (T.dang) { luuHet(); e.preventDefault(); e.returnValue = ''; } });
   // Rời tab hoặc bấm sang cửa sổ khác: báo giáo viên ngay, quay lại thì báo thêm đã đi bao lâu.
   // Trình duyệt không cho trang web biết tab kia là gì, nên chỉ có "đã rời" và "bao lâu".
-  function roi(k) { if (T.dang && T.mo.gs && !T.di) { T.di = Date.now(); gui({ v: 'roi', k }); } }
-  function ve() { if (!T.di || document.hidden || !document.hasFocus()) return; gui({ v: 've', n: Math.round((Date.now() - T.di) / 1000) }); T.di = null; }
-  document.addEventListener('visibilitychange', () => { tinhXem(); if (document.hidden) roi('tab'); else setTimeout(ve, 200); });
-  window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && !document.hidden) roi('cuaso'); }, 1500));
+  function roi(k) { if (T.dang && T.mo.gs && !T.di) { T.di = Date.now(); T.kieuDi = k; T.daBaoDi = gui({ v: 'roi', k }); } }
+  function ve(ep) {
+    if (!T.di || (!ep && (document.hidden || (T.kieuDi === 'cuaso' && !document.hasFocus())))) return;      // tab hiện lại là đã về, không đợi em bấm vào trang
+    const n = Math.round((Date.now() - T.di) / 1000), k = T.kieuDi, daBao = T.daBaoDi; T.di = null;
+    if (!daBao || !gui({ v: 've', n })) ghiNo([...docNo(), { k, n }]);
+  }
+  // Rời tab lúc đang mất kết nối với phòng: ghi lại, vào lại phòng thì báo bù
+  const khoaNo = () => 'kt-roi-' + T.mo.id, docNo = () => { try { return JSON.parse(sessionStorage.getItem(khoaNo())) || []; } catch (e) { return []; } };
+  const ghiNo = ds => { try { if (ds.length) sessionStorage.setItem(khoaNo(), JSON.stringify(ds.slice(-50))); else sessionStorage.removeItem(khoaNo()); } catch (e) {} };
+  function baoBu() { if (!T.mo.gs) return; const con = docNo(); while (con.length && gui({ v: 'roi', k: con[0].k }) && gui({ v: 've', n: con[0].n })) con.shift(); ghiNo(con); }
+  let choBlur = null;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(choBlur); tinhXem(); if (!document.hidden) return setTimeout(ve, 200);
+    if (T.kieuDi === 'cuaso') ve(true);                                   // đang ở cửa sổ khác rồi rời luôn tab: tính là một lần mới
+    roi('tab');
+  });
+  window.addEventListener('blur', () => { clearTimeout(choBlur); choBlur = setTimeout(() => { if (!document.hasFocus() && !document.hidden) roi('cuaso'); }, 1500); });
   window.addEventListener('focus', () => setTimeout(ve, 200));
 
   /* =========================================================

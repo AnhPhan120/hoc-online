@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    CÔNG THỨC TOÁN TRONG ĐỀ KIỂM TRA (dùng chung cho trang lớp và phòng họp)
-   Trong câu hỏi, đáp án, đáp án mẫu: công thức nằm giữa \( và \), viết theo LaTeX. Giáo viên không cần biết LaTeX, bấm nút để gõ.
+   Trong câu hỏi và đáp án: công thức nằm giữa \( và \), viết theo LaTeX. Giáo viên không cần biết LaTeX, bấm nút để gõ.
      - Hiện công thức: KaTeX.   - Bảng gõ công thức: MathLive.   Cả hai chỉ tải khi có dùng tới.
    ========================================================= */
 const CongThuc = (() => {

@@ -72,7 +72,7 @@ function act(fn, errEl) {
 }
 const fmt = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
-const so = g => String(Number(g)).replace('.', ',');
+const so = g => String(Math.round(Number(g) * 100) / 100).replace('.', ',');
 const MAU = ['#3b62e6', '#11807a', '#b9531c', '#bd3a70', '#7048d6', '#2b8048', '#1c76ad', '#c03d3d'];      // đều đủ đậm để đọc chữ trắng
 const mau = s => MAU[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 9973, 7) % MAU.length];
 const chuDau = s => { const w = s.trim().split(/\s+/); return ((w.length > 1 ? w[w.length - 2][0] : '') + w[w.length - 1][0]).toUpperCase(); };

@@ -79,13 +79,15 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 **Soạn tay:** mỗi câu hỏi và mỗi đáp án có nút **Ảnh** và nút **Công thức**.
 - **Ảnh**: chọn ảnh JPG hoặc PNG, hoặc chụp màn hình rồi bấm Ctrl+V vào ô câu hỏi, ô đáp án.
 - **Công thức**: bấm nút để thêm phân số, căn, số mũ, hệ phương trình… rồi bấm **Chèn**. Trong ô sẽ thấy đoạn mã nằm giữa `\(` và `\)`, học sinh thì thấy công thức như ở dòng xem trước ngay bên dưới. Bấm vào công thức ở dòng xem trước để sửa.
-- Câu tự luận có ô **Đáp án mẫu** (không bắt buộc): hiện cho bạn lúc chấm, và cho học sinh sau khi công bố điểm.
+- Câu tự luận chỉ gồm câu hỏi và ô để học sinh gõ câu trả lời. Bạn chấm điểm từng câu sau khi học sinh nộp bài.
 
 **Tải đề từ file hoặc ảnh:** trong trang soạn đề, bấm **Tải đề từ file hoặc ảnh**, chọn file Word (.docx), PDF hoặc ảnh. Máy tự tách từng câu, bạn xem lại rồi bấm **Lưu đề**.
 - Mỗi câu bắt đầu bằng **Câu 1**, **Câu 2**… (hoặc **1.**, **2.**…), các đáp án bắt đầu bằng **A.** **B.** **C.** **D.**
-- Đề chia thành nhiều phần (Exercise 1, Exercise 2… hoặc I, II…): máy hỏi bạn muốn lấy phần nào. Mỗi bài kiểm tra tối đa 100 câu.
-- Đáp án đúng nhận ra được khi cuối đề có bảng đáp án (Đáp án, Answer key), hoặc khi file Word có gạch chân, tô màu, in đậm riêng đáp án đó. Câu nào chưa rõ, máy để trống cho bạn chọn.
-- PDF: hình được đưa vào đúng câu, đáp án là hình cũng được. File Word có hình thì lưu thành PDF rồi tải lên.
+- Đề chia thành nhiều phần (I, II, Part 1, Exercise 1…): số câu chạy liền thì máy lấy cả đề, mỗi phần đếm lại từ 1 thì máy hỏi bạn muốn lấy phần nào. Mỗi bài kiểm tra tối đa 100 câu.
+- Nếu máy tách thiếu câu, trang soạn đề báo file có khoảng bao nhiêu câu để bạn thêm phần còn thiếu.
+- Đáp án đúng nhận ra được khi cuối đề có bảng đáp án (Đáp án, Answer key), hoặc khi file Word có gạch chân, tô màu, in đậm riêng đáp án đó. Câu tự luận có đáp án in đậm trong chỗ trống hay sau mũi tên → thì máy thay phần đó bằng chỗ trống, học sinh không thấy đáp án. Câu nào chưa rõ, máy để trống cho bạn chọn.
+- Hình trong Word và PDF được đưa vào đúng câu. Hình vẽ bằng công cụ Shapes của Word thì máy chưa lấy được, câu đó sẽ có lời nhắc: lưu file thành PDF rồi tải lại.
+- Bài đọc dùng cho nhiều câu được chép vào từng câu. Câu nghe thì bạn tự mở file nghe cho lớp, vì đề không kèm file nghe.
 - Ảnh: chọn được nhiều ảnh một lần. Bảng có hình và số thứ tự ở từng ô thì mỗi ô thành một câu tự luận. Ảnh cần chụp thẳng và rõ; chữ đọc từ ảnh dễ sai dấu nên phải đọc lại từng câu.
 - File Word cũ (.doc) thì mở bằng Word rồi lưu lại dạng .docx.
 

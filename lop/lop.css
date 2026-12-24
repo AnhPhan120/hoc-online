@@ -204,7 +204,6 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .xem .hinh-de{max-height:110px}
 .co-hinh{display:flex;gap:12px;align-items:flex-end;margin-top:12px}
 .dong .hinh-de{max-width:120px;max-height:72px;flex:none}
-.mau{margin-top:8px}
 .phan{margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)}
 .phan .sai{color:#ff9d9d}
 .hoi.field{field-sizing:content;max-height:340px}
