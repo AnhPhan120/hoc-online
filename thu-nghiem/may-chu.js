@@ -62,6 +62,10 @@ async function rest(req, url, body, uid) {
 
 async function storage(req, url, body, uid) {
   const d = decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length));
+  if (/^sign\/[^/]+$/.test(d)) {                                            // xin link cho nhiều file một lần
+    const bucket = d.slice(5), ds = JSON.parse(body).paths, r = await voiQuyen(db, uid, t => t.query('select name from storage.objects where bucket_id=$1 and name = any($2)', [bucket, ds])), co = new Set(r.rows.map(x => x.name));
+    return ds.map(p => co.has(p) ? { path: p, error: null, signedURL: `/object/sign/${bucket}/${p}?token=${encodeURIComponent(bucket + '/' + p)}` } : { path: p, error: 'Either the object does not exist or you do not have access to it', signedURL: null });
+  }
   if (d.startsWith('sign/')) {
     const [, bucket, name] = d.match(/^sign\/([^/]+)\/(.+)$/);
     if (req.method === 'GET') return { file: kho.get(url.searchParams.get('token')), ten: url.searchParams.get('download') };

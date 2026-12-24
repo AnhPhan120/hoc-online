@@ -398,6 +398,7 @@ function hopSuaLop() {
         if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài kiểm tra, bài nộp và điểm của nhóm sẽ mất, không khôi phục được.`)) return;
         const bai = await run(sb.from('assignments').select('id,files').eq('class_id', c.id));
         await xoaFileBai(bai);
+        if (st.coKT) await xoaFile('de-bai', (await run(sb.from('exams').select('questions').eq('class_id', c.id))).flatMap(e => HinhDe.cua(e.questions)).map(path => ({ path })));
         await run(sb.from('classes').delete().eq('id', c.id));
         d.close(); await taiLop(); await moLop((st.classes[0] || {}).id);
       }, err) }, 'Xóa nhóm'), nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu'))));

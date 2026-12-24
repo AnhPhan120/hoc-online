@@ -269,6 +269,7 @@ const KT = (() => {
       if (!data.session) return veChao('Bạn chưa đăng nhập. Hãy rời phòng, đăng nhập Gmail ở trang lớp rồi vào lại phòng họp.');
       const k = await run(sb.rpc('kt_vao', { p_exam: T.mo.id }));
       if (k.nop_luc) { T.xong = true; return veXong('Bạn đã nộp bài này', k.nop_luc); }
+      HinhDe.cua(k.cau).forEach(p => HinhDe.link(sb, p).then(u => { new Image().src = u; }, () => {}));      // tải sẵn hình để chuyển câu là thấy ngay
       T.cau = k.cau; T.het = new Date(k.het_luc).getTime(); T.lech = new Date(k.bay_gio).getTime() - Date.now(); T.dang = true; T.ticket = k.ticket; T.mo.gs = k.giam_sat;
       try { T.xem = JSON.parse(sessionStorage.getItem('kt-xem-' + T.mo.id)) || {}; } catch (e) { T.xem = {}; }
       T.o = Math.max(0, T.cau.findIndex(c => !co(c))); T.xemTu = Date.now(); T.luuLuc = null; T.loiLuu = '';
@@ -338,8 +339,8 @@ const KT = (() => {
       h('p', { class: 'kt-bao' + (T.ketNoiMat ? '' : ' hidden'), id: 'ktMat', role: 'status' }, 'Mất kết nối với phòng họp. Bài vẫn làm và lưu bình thường.', h('button', { class: 'btn sm', onclick: bam(vaoLai) }, 'Vào lại phòng họp')),
       h('p', { class: 'kt-bao' + (camIsOk() ? ' hidden' : ''), id: 'ktCam' }, 'Camera đang tắt.', h('button', { class: 'btn sm', onclick: () => $('camRetry').click() }, 'Bật lại camera')),
       h('div', { class: 'kt-dau' }, cham, h('span', { class: 'kt-luu', id: 'ktLuu', role: 'status' })),
-      h('div', { class: 'kt-than' }, h('p', { class: 'kt-mo' }, `Câu ${T.o + 1}, ${so(c.diem)} điểm`), h('p', { class: 'kt-cauhoi' }, c.hoi),
-        c.loai === 'tn' ? c.da.map((chu, k) => h('button', { class: 'kt-da' + (c.tra_loi === String(k) ? ' sel' : ''), 'aria-pressed': String(c.tra_loi === String(k)), onclick: chon(k) }, h('i', {}, 'ABCDEFGH'[k]), h('span', {}, chu)))
+      h('div', { class: 'kt-than' }, h('p', { class: 'kt-mo' }, `Câu ${T.o + 1}, ${so(c.diem)} điểm`), h('p', { class: 'kt-cauhoi' }, HinhDe.ve(T.sb, c.hoi)),
+        c.loai === 'tn' ? c.da.map((chu, k) => h('button', { class: 'kt-da' + (c.tra_loi === String(k) ? ' sel' : ''), 'aria-pressed': String(c.tra_loi === String(k)), onclick: chon(k) }, h('i', {}, 'ABCDEFGH'[k]), h('span', {}, HinhDe.ve(T.sb, chu, 'Hình đáp án ' + 'ABCDEFGH'[k]))))
           : h('textarea', { class: 'field', id: 'ktTuLuan', maxlength: 10000, placeholder: 'Nhập bài làm của bạn', 'aria-label': 'Bài làm', value: c.tra_loi || '',
             oninput: e => { GS.goLuc = Date.now(); ghi(c, e.target.value, true); cham[T.o].classList.toggle('co', co(c)); },
             onpaste: e => { const l = (e.clipboardData.getData('text') || '').length; if (T.mo.gs && l >= 80) gui({ v: 'bao', k: 'dan', n: l }); } })),

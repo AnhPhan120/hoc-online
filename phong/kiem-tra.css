@@ -70,3 +70,9 @@
   .room-main:has(> .side:not(.hidden)) > .kt-lam{display:none}
   .self.kt-minh{width:120px;margin:8px 8px 0}
 }
+.hinh-de{display:block;max-width:min(100%,360px);max-height:38vh;border-radius:12px;background:#fff;margin:0 0 10px}
+.kt-cauhoi .hinh-de{min-height:min(170px,24vh)}
+.kt-da .hinh-de{min-height:84px;max-height:120px;max-width:min(100%,220px);margin:0}
+#ktLam textarea.field{font:inherit;color:inherit;line-height:1.5}
+.toan{white-space:normal}
+.kt-cauhoi .toan,.kt-da .toan{font-size:1.08em}

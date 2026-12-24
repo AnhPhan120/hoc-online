@@ -200,3 +200,27 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .xong{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.4)}
 .canh p,.xong p{margin-top:4px}
 .thieu{color:#ffc88a}
+.hinh-de{display:block;max-width:min(100%,320px);max-height:220px;border-radius:10px;background:#fff;margin:4px 0}
+.xem .hinh-de{max-height:110px}
+.co-hinh{display:flex;gap:12px;align-items:flex-end;margin-top:12px}
+.dong .hinh-de{max-width:120px;max-height:72px;flex:none}
+.mau{margin-top:8px}
+.phan{margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)}
+.phan .sai{color:#ff9d9d}
+.hoi.field{field-sizing:content;max-height:340px}
+.cong-cu{margin-top:8px}
+.xem-truoc{margin-top:8px;padding:10px 12px;border-radius:11px;background:var(--bg2);border:1px dashed var(--line2);white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto}
+.xem-truoc.hidden{display:none}
+.toan{white-space:normal}
+.toan-sua{padding:2px 6px;border:0;border-radius:8px;background:var(--accent-soft);cursor:pointer;vertical-align:middle}
+.toan-hop{width:min(640px,94vw)}
+.toan-khung{margin-top:12px;min-height:64px}
+.toan-khung math-field{display:block;width:100%;padding:10px 12px;border-radius:11px;border:1px solid var(--line2);background:#fff;color:#111;font-size:26px}
+.toan-khung math-field::part(virtual-keyboard-toggle),.toan-khung math-field::part(menu-toggle){display:none}
+.toan-phim{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;margin-top:12px}
+.toan-phim button{min-height:44px;padding:4px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);cursor:pointer;overflow:hidden;font-size:15px}
+.toan-phim button:hover{border-color:var(--accent)}
+@media (max-width:640px){.dong{flex-wrap:wrap}.dong .field{flex:1 1 60%}}
+.co-hinh{flex-wrap:wrap}
+#ktCau .card>.row{flex-wrap:wrap}
+#ktCau h3{white-space:nowrap;min-width:max-content}

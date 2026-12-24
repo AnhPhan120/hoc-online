@@ -70,17 +70,23 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 4. Nhập điểm từ 0 đến 10 và nhận xét, bấm **Lưu điểm**. Nếu cần làm lại, ghi điều cần sửa vào ô **Nhận xét** rồi bấm **Trả bài để sửa lại**.
 
 **Cho lớp làm bài kiểm tra**
-1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn file thì dùng **Tải đề từ Word hoặc PDF**, xem phần dưới.
+1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh**, xem phần dưới.
 2. Tới giờ, mở cuộc họp, bấm nút vàng **Kiểm tra** ở thanh dưới, rồi bấm **Bắt đầu** ở đề cần dùng. Đề hiện ngay trên máy các em trong phòng.
 3. Trong lúc làm, cột bên phải cho biết ai đã nộp và ai cần xem lại. Bấm **+ 5 phút** để thêm giờ cho cả lớp, hoặc **Thu bài ngay**. Hết giờ thì bài tự nộp.
 4. Trong giờ kiểm tra, tin nhắn của học sinh chỉ mình bạn thấy. Tin của bạn thì cả lớp thấy.
 5. Thu bài xong, trắc nghiệm đã được chấm sẵn. Vào lại tab **Kiểm tra**, mở bài đó, bấm **Chấm** ở từng em để chấm tự luận, rồi bấm **Công bố điểm**. Trước lúc đó học sinh chưa thấy điểm.
 
-**Tải đề có sẵn từ Word hoặc PDF:** trong trang soạn đề, bấm **Tải đề từ Word hoặc PDF**. Máy tự tách từng câu, bạn xem lại rồi bấm **Lưu đề**.
+**Soạn tay:** mỗi câu hỏi và mỗi đáp án có nút **Ảnh** và nút **Công thức**.
+- **Ảnh**: chọn ảnh JPG hoặc PNG, hoặc chụp màn hình rồi bấm Ctrl+V vào ô câu hỏi, ô đáp án.
+- **Công thức**: bấm nút để thêm phân số, căn, số mũ, hệ phương trình… rồi bấm **Chèn**. Trong ô sẽ thấy đoạn mã nằm giữa `\(` và `\)`, học sinh thì thấy công thức như ở dòng xem trước ngay bên dưới. Bấm vào công thức ở dòng xem trước để sửa.
+- Câu tự luận có ô **Đáp án mẫu** (không bắt buộc): hiện cho bạn lúc chấm, và cho học sinh sau khi công bố điểm.
+
+**Tải đề từ file hoặc ảnh:** trong trang soạn đề, bấm **Tải đề từ file hoặc ảnh**, chọn file Word (.docx), PDF hoặc ảnh. Máy tự tách từng câu, bạn xem lại rồi bấm **Lưu đề**.
 - Mỗi câu bắt đầu bằng **Câu 1**, **Câu 2**… (hoặc **1.**, **2.**…), các đáp án bắt đầu bằng **A.** **B.** **C.** **D.**
-- Đáp án đúng nhận ra được khi file Word có gạch chân, tô màu, in đậm riêng đáp án đó, hoặc khi cuối đề có bảng đáp án (1.A 2.C…). Với PDF thì cần có bảng đáp án. Câu nào chưa rõ, máy để trống cho bạn chọn.
-- Hình vẽ chưa đưa vào đề được, máy sẽ báo câu nào có hình. Công thức nên so lại với đề gốc.
-- PDF là ảnh quét cũng đọc được nhưng chậm hơn và dễ sai dấu, cần đọc lại từng câu.
+- Đề chia thành nhiều phần (Exercise 1, Exercise 2… hoặc I, II…): máy hỏi bạn muốn lấy phần nào. Mỗi bài kiểm tra tối đa 100 câu.
+- Đáp án đúng nhận ra được khi cuối đề có bảng đáp án (Đáp án, Answer key), hoặc khi file Word có gạch chân, tô màu, in đậm riêng đáp án đó. Câu nào chưa rõ, máy để trống cho bạn chọn.
+- PDF: hình được đưa vào đúng câu, đáp án là hình cũng được. File Word có hình thì lưu thành PDF rồi tải lên.
+- Ảnh: chọn được nhiều ảnh một lần. Bảng có hình và số thứ tự ở từng ô thì mỗi ô thành một câu tự luận. Ảnh cần chụp thẳng và rõ; chữ đọc từ ảnh dễ sai dấu nên phải đọc lại từng câu.
 - File Word cũ (.doc) thì mở bằng Word rồi lưu lại dạng .docx.
 
 **Giám sát khi kiểm tra** (bật hoặc tắt lúc soạn đề). Máy của học sinh tự phân tích camera và chỉ gửi cảnh báo cho bạn, không gửi hay lưu thêm hình nào. Bạn được báo khi một em:
@@ -141,7 +147,7 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 
 ## Công nghệ
 HTML và JavaScript thuần, không cần bước build. GitHub Pages phục vụ nhánh `main`.
-Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền và giám sát kiểm tra dùng MediaPipe, chạy ngay trên máy người dùng. Đọc đề PDF dùng pdf.js và Tesseract.js, cũng chạy trên máy giáo viên.
+Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền và giám sát kiểm tra dùng MediaPipe, chạy ngay trên máy người dùng. Đọc đề PDF và ảnh dùng pdf.js và Tesseract.js, cũng chạy trên máy giáo viên. Công thức toán dùng KaTeX và MathLive.
 
 | Thư mục | Nội dung |
 |---|---|

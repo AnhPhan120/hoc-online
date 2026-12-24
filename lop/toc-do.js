@@ -4,7 +4,7 @@
      - Làm quá nhanh: chọn đáp án khi chưa đủ thời gian đọc câu, hoặc nhanh hơn hẳn các bạn cùng lớp.
      - Làm liên tục nhiều câu quá nhanh: 5 câu trong 20 giây (đề ít câu thì 4 giây mỗi câu, tối thiểu 3 câu). */
 function tocDoLamBai(cau, bai) {                       // bai: [{ student_id, times }] → Map(student_id → [{ loai, chu, cau }])
-  const tn = cau.map((c, i) => ({ ...c, so: i + 1, tu: [c.hoi, ...(c.da || [])].join(' ').split(/\s+/).filter(Boolean).length })).filter(c => c.loai === 'tn');
+  const tn = cau.map((c, i) => ({ ...c, so: i + 1, tu: [c.hoi, ...(c.da || [])].join(' ').replace(/\[\[hinh:[^\]]*\]\]/g, ' ').split(/\s+/).filter(Boolean).length })).filter(c => c.loai === 'tn');
   const giay = (b, c) => { const x = (b.times || {})[c.id]; return x && x.g != null ? Number(x.g) : null; }, kq = new Map();
   const giua = ds => { const s = [...ds].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   for (const b of bai) {
