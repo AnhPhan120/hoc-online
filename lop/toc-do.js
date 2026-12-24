@@ -4,7 +4,7 @@
      - Làm quá nhanh: chọn đáp án khi chưa đủ thời gian đọc câu, hoặc nhanh hơn hẳn các bạn cùng lớp.
      - Làm liên tục nhiều câu quá nhanh: 5 câu trong 20 giây (đề ít câu thì 4 giây mỗi câu, tối thiểu 3 câu). */
 function tocDoLamBai(cau, bai) {                       // bai: [{ student_id, times }] → Map(student_id → [{ loai, chu, cau }])
-  const tn = cau.map((c, i) => ({ ...c, so: i + 1, tu: [c.hoi, ...(c.da || [])].join(' ').replace(/\[\[hinh:[^\]]*\]\]/g, ' ').split(/\s+/).filter(Boolean).length })).filter(c => c.loai === 'tn');
+  const tn = cau.map((c, i) => ({ ...c, so: i + 1, tu: [c.hoi, ...(c.da || [])].join(' ').replace(/\[\[phan:[\s\S]*?\[\[\/phan\]\]|\[\[hinh:[^\]]*\]\]/g, ' ').split(/\s+/).filter(Boolean).length })).filter(c => c.loai === 'tn');
   const giay = (b, c) => { const x = (b.times || {})[c.id]; return x && x.g != null ? Number(x.g) : null; }, kq = new Map();
   const giua = ds => { const s = [...ds].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   for (const b of bai) {
@@ -14,7 +14,7 @@ function tocDoLamBai(cau, bai) {                       // bai: [{ student_id, ti
       return g < Math.max(2, c.tu / 8) || (ban.length >= 4 && g < giua(ban) / 4 && g < Math.max(3, c.tu / 4));
     });
     if (nhanh.length) nghi.push({ loai: 'nhanh', cau: nhanh.map(c => c.so), chu: 'Làm quá nhanh: ' + nhanh.slice(0, 6).map(c => `câu ${c.so} (${giay(b, c) < 1 ? 'chưa tới 1' : giay(b, c)} giây)`).join(', ') + (nhanh.length > 6 ? ` và ${nhanh.length - 6} câu khác` : '') });
-    const luc = tn.filter(c => (b.times || {})[c.id]).map(c => ({ so: c.so, t: new Date(b.times[c.id].t).getTime() })).sort((x, y) => x.t - y.t), k = Math.min(5, tn.length);
+    const luc = tn.filter(c => (b.times || {})[c.id] && !/^\[\[phan:\d+\|[^\]|]*\|/.test(c.hoi)).map(c => ({ so: c.so, t: new Date(b.times[c.id].t).getTime() })).sort((x, y) => x.t - y.t), k = Math.min(5, tn.length);
     if (k >= 3) {
       let tot = null;                                  // chuỗi dài nhất mà mọi đoạn k câu liền nhau đều quá ngắn
       for (let i = 0, dau = -1; i + k <= luc.length; i++) {

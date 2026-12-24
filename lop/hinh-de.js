@@ -2,12 +2,20 @@
 /* =========================================================
    HÌNH TRONG ĐỀ KIỂM TRA (dùng chung cho trang lớp và phòng họp)
    Hình nằm trong kho riêng "de-bai" của lớp; trong câu hỏi và đáp án chỉ ghi [[hinh:<mã lớp>/kt-<mã>.webp]] ở đầu.
+   Phần (Part 1, Part 2…) ghi trước câu hỏi: [[phan:<thứ tự>|<tên>|<file âm thanh>|<số lượt nghe>]]lời dẫn, bài đọc[[/phan]]
    ========================================================= */
 const HinhDe = (() => {
   const R = /\[\[hinh:([0-9a-f-]{36}\/kt-[0-9a-f-]{36}\.(?:webp|png))\]\]\n?/g, HAN = 4 * 3600;      // link xem hình dùng được 4 giờ, dài hơn một bài kiểm tra
-  const tach = s => { const hinh = []; return { chu: String(s ?? '').replace(R, (_, p) => { hinh.push(p); return ''; }), hinh }; };
-  const gop = (hinh, chu) => hinh.map(p => `[[hinh:${p}]]\n`).join('') + chu;
-  const cua = cau => cau.flatMap(c => [c.hoi, ...(c.da || [])].flatMap(s => tach(s).hinh));       // mọi hình của một đề
+  const R_PHAN = /^\[\[phan:(\d{1,3})\|([^\]|\n]*)(?:\|([0-9a-f-]{36}\/kt-[0-9a-f-]{36}\.[a-z0-9]{2,4})\|(\d{1,2}))?\]\]([\s\S]*?)\[\[\/phan\]\]\n?/;
+  const tach = s => {
+    const hinh = []; let phan = null;
+    const chu = String(s ?? '').replace(R_PHAN, (_, so, ten, nghe, lan, dan) => { phan = { so: Number(so), ten, dan, nghe: nghe || null, lan: Number(lan) || 0 }; return ''; }).replace(R, (_, p) => { hinh.push(p); return ''; });
+    return { chu, hinh, phan };
+  };
+  // so: phần thứ mấy trong đề, để máy học sinh xếp đúng thứ tự dù câu hỏi đã trộn
+  const gopPhan = p => p ? `[[phan:${p.so || 0}|${String(p.ten || '').replace(/[[\]|\n]/g, ' ').trim()}${p.nghe ? `|${p.nghe}|${p.lan || 0}` : ''}]]${String(p.dan || '').replace(/\[\[\/?phan[^\]]*\]\]/g, '').trim()}[[/phan]]\n` : '';
+  const gop = (hinh, chu, phan) => gopPhan(phan) + hinh.map(p => `[[hinh:${p}]]\n`).join('') + chu;
+  const cua = cau => [...new Set(cau.flatMap(c => [c.hoi, ...(c.da || [])].flatMap(s => { const t = tach(s); return t.phan?.nghe ? [...t.hinh, t.phan.nghe] : t.hinh; })))];       // mọi hình và âm thanh của một đề
   const kho = new Map(); let hang = null;                                   // gom các hình cần xem vào một lần hỏi máy chủ
   function link(sb, p) {
     if (!kho.has(p)) {
@@ -22,5 +30,29 @@ const HinhDe = (() => {
     i.onerror = hong; nap(); return i;
   }
   const ve = (sb, s, mota) => { const { chu, hinh } = tach(s); return [...hinh.map(p => the(sb, p, mota)), ...CongThuc.ve(chu)]; };
-  return { tach, gop, cua, link, the, ve };
+  function theDan(ten, dan) {                                             // khung tên phần và lời dẫn, đứng riêng phía trên câu hỏi
+    if (!ten && !dan) return null;
+    const o = document.createElement('div'); o.className = 'phan-de';
+    if (ten) { const b = document.createElement('b'); b.textContent = ten; o.append(b); }
+    if (dan) { const p = document.createElement('div'); p.append(...CongThuc.ve(dan)); o.append(p); }
+    return o;
+  }
+  const khoaPhan = s => { const { phan } = tach(s); return phan ? [phan.so, phan.ten, phan.dan].join('\n') : ''; };
+  // Xếp câu thành từng tab theo tên phần. Trong một tab, các nhóm câu dùng chung bài đọc thì bài đọc chỉ hiện một lần
+  function chiaTab(cau) {
+    const nhom = new Map(); for (const c of cau) { const { phan } = tach(c.hoi), k = khoaPhan(c.hoi); if (!nhom.has(k)) nhom.set(k, { phan: phan || { so: 999, ten: '', dan: '' }, cau: [] }); nhom.get(k).cau.push(c); }
+    const tab = [];
+    for (const n of [...nhom.values()].sort((a, b) => a.phan.so - b.phan.so)) {
+      let t = tab.at(-1); if (!t || !n.phan.ten || t.ten !== n.phan.ten) tab.push(t = { ten: n.phan.ten, khung: [], cau: [] });
+      t.cau.push(...n.cau);
+      const dong = n.phan.dan ? n.phan.dan.split('\n') : [], k = t.khung.at(-1), goc = k ? k.goc : []; let g = 0; while (g < dong.length && g < goc.length && dong[g] === goc[g]) g++;
+      const them = { dan: dong.join('\n'), nghe: n.phan.nghe, lan: n.phan.lan, cau: n.cau };
+      if (k && dong.slice(0, g).join('').length > 150) {
+        if (!k.chung) { k.chung = dong.slice(0, g).join('\n'); k.nhom[0].dan = goc.slice(g).join('\n'); k.goc = dong.slice(0, g); } else if (g < k.goc.length) { t.khung.push({ goc: dong, chung: '', nhom: [them] }); continue; }
+        them.dan = dong.slice(g).join('\n'); k.nhom.push(them);
+      } else t.khung.push({ goc: dong, chung: '', nhom: [them] });
+    }
+    return tab;
+  }
+  return { tach, gop, cua, link, the, ve, theDan, khoaPhan, chiaTab };
 })();

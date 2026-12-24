@@ -70,7 +70,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 4. Nhập điểm từ 0 đến 10 và nhận xét, bấm **Lưu điểm**. Nếu cần làm lại, ghi điều cần sửa vào ô **Nhận xét** rồi bấm **Trả bài để sửa lại**.
 
 **Cho lớp làm bài kiểm tra**
-1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh**, xem phần dưới.
+1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh**, xem phần dưới. Đề có nhiều phần hoặc có phần nghe thì xem **Chia phần và phần nghe**.
 2. Tới giờ, mở cuộc họp, bấm nút vàng **Kiểm tra** ở thanh dưới, rồi bấm **Bắt đầu** ở đề cần dùng. Đề hiện ngay trên máy các em trong phòng.
 3. Trong lúc làm, cột bên phải cho biết ai đã nộp và ai cần xem lại. Bấm **+ 5 phút** để thêm giờ cho cả lớp, hoặc **Thu bài ngay**. Hết giờ thì bài tự nộp.
 4. Trong giờ kiểm tra, tin nhắn của học sinh chỉ mình bạn thấy. Tin của bạn thì cả lớp thấy.
@@ -87,12 +87,17 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 - Nếu máy tách thiếu câu, trang soạn đề báo file có khoảng bao nhiêu câu để bạn thêm phần còn thiếu.
 - Đáp án đúng nhận ra được khi cuối đề có bảng đáp án (Đáp án, Answer key), hoặc khi file Word có gạch chân, tô màu, in đậm riêng đáp án đó. Câu tự luận có đáp án in đậm trong chỗ trống hay sau mũi tên → thì máy thay phần đó bằng chỗ trống, học sinh không thấy đáp án. Câu nào chưa rõ, máy để trống cho bạn chọn.
 - Hình trong Word và PDF được đưa vào đúng câu. Hình vẽ bằng công cụ Shapes của Word thì máy chưa lấy được, câu đó sẽ có lời nhắc: lưu file thành PDF rồi tải lại.
-- Bài đọc dùng cho nhiều câu được chép vào từng câu. Câu nghe thì bạn tự mở file nghe cho lớp, vì đề không kèm file nghe.
+- Tên phần, lời dẫn và bài đọc nằm trong khung riêng phía trên các câu dùng chung, không dính vào câu hỏi.
 - Ảnh: chọn được nhiều ảnh một lần. Bảng có hình và số thứ tự ở từng ô thì mỗi ô thành một câu tự luận. Ảnh cần chụp thẳng và rõ; chữ đọc từ ảnh dễ sai dấu nên phải đọc lại từng câu.
 - File Word cũ (.doc) thì mở bằng Word rồi lưu lại dạng .docx.
 
+**Chia phần và phần nghe**
+- Mỗi phần (Part 1, Part 2…) có một khung ghi tên phần, lời dẫn hoặc bài đọc. Đề tải từ file thì máy tạo sẵn khung. Tự soạn thì bấm **+ Phần mới**. Các khung cùng tên nằm chung một tab trên máy học sinh.
+- Phần nghe: trong khung của phần đó, bấm **Tải âm thanh lên**, chọn file MP3, M4A, WAV, OGG hoặc AAC (tối đa 20 MB), rồi chọn **Mỗi học sinh được nghe** mấy lần.
+- Mỗi em tự bấm nghe trên máy mình và có số lượt riêng. Tải lại trang hay đổi sang máy khác thì số lượt vẫn tính tiếp.
+
 **Giám sát khi kiểm tra** (bật hoặc tắt lúc soạn đề). Máy của học sinh tự phân tích camera và chỉ gửi cảnh báo cho bạn, không gửi hay lưu thêm hình nào. Bạn được báo khi một em:
-- Rời tab làm bài hoặc bấm sang cửa sổ khác, kèm đã đi bao lâu. Trình duyệt không cho biết em mở trang gì.
+- Rời tab làm bài hoặc bấm sang cửa sổ khác, kèm đã đi bao lâu. Em chưa quay lại thì số giây tăng dần. Chuyển giữa các phần trong đề không tính. Trình duyệt không cho biết em mở trang gì.
 - Không có ai hoặc có nhiều người trước camera, quay mặt đi lâu, hay nhìn xuống, tắt camera, rời phòng họp.
 - Có thể đang cầm điện thoại. Phần này chỉ bắt được khi điện thoại lọt vào khung hình và hay bỏ sót.
 - Làm quá nhanh, làm liên tục nhiều câu trong thời gian ngắn, hoặc dán cả đoạn dài vào bài tự luận.
@@ -117,10 +122,11 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 
 **Làm bài kiểm tra**
 1. Vào phòng họp như bình thường. Khi giáo viên bắt đầu, đề tự hiện ra. Bấm **Làm bài**.
-2. Trả lời từng câu, bài tự lưu. Câu chưa chắc thì bấm **Xem lại sau**, ô số của câu đó có chấm cam.
-3. Làm xong, ở câu cuối bấm **Nộp bài**. Hết giờ mà chưa bấm thì bài tự nộp.
-4. Lỡ mất mạng hoặc đóng trang thì vào lại tab **Kiểm tra**, bấm **Vào làm tiếp**. Câu đã trả lời vẫn còn, đồng hồ vẫn chạy.
-5. Khi giáo viên công bố, điểm và đáp án hiện ở tab **Kiểm tra**.
+2. Đề có nhiều phần thì mỗi phần là một tab ở phía trên. Trả lời từng câu, bài tự lưu. Câu chưa chắc thì bấm **Xem lại sau**, ô số của câu đó có chấm cam.
+3. Phần nghe: đeo tai nghe rồi bấm **Nghe**. Số lượt còn lại hiện ngay cạnh nút. Bấm **Tạm dừng** rồi **Nghe tiếp** không mất thêm lượt.
+4. Làm xong, ở câu hoặc phần cuối bấm **Nộp bài**. Hết giờ mà chưa bấm thì bài tự nộp.
+5. Lỡ mất mạng hoặc đóng trang thì vào lại tab **Kiểm tra**, bấm **Vào làm tiếp**. Câu đã trả lời vẫn còn, đồng hồ vẫn chạy.
+6. Khi giáo viên công bố, điểm và đáp án hiện ở tab **Kiểm tra**.
 
 Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trước lúc bạn bắt đầu. Xem [chính sách quyền riêng tư](https://anhphan120.github.io/hoc-online/quyen-rieng-tu/).
 

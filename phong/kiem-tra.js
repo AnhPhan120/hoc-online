@@ -83,6 +83,7 @@ const KT = (() => {
     if (!G.chay) return;
     const con = conLai(); veGio(con);
     const o = $('ktConLai'); if (o) o.textContent = demNguoc(con);
+    for (const o of document.querySelectorAll('.kt-dadi')) { const c = G.canh.find(c => c.stt === Number(o.dataset.stt)); if (c && c.dang) o.textContent = 'Đã rời ' + daDi(c); }
     if (con < -6000) return thuBai(true);
     if (Date.now() - G.bangLuc > 8000) { G.bangLuc = Date.now(); taiBang(); }
     if (G.chay.gs) for (const [id, x] of G.nguoi) {                         // máy học sinh im lặng quá lâu = giám sát đã dừng
@@ -106,21 +107,24 @@ const KT = (() => {
   const cua = ticket => G.bang.find(x => x.ticket === ticket);
 
   /* ----- Cảnh báo: máy học sinh chỉ gửi mã, chữ hiển thị do máy giáo viên viết ----- */
+  const phutGiay = n => n < 60 ? `${n} giây` : `${Math.floor(n / 60)} phút ${n % 60} giây`, daDi = c => phutGiay(Math.max(0, Math.round((Date.now() - c.di) / 1000)));
   const VIEC = {
-    tab: c => c.dang ? 'Vừa rời tab làm bài, chưa quay lại' : `Rời tab làm bài ${c.giay} giây`,
-    cuaso: c => c.dang ? 'Vừa bấm sang cửa sổ khác, chưa quay lại' : `Bấm sang cửa sổ khác ${c.giay} giây`,
+    tab: c => c.dang ? 'Vừa rời tab làm bài, chưa quay lại' : `Rời tab làm bài ${c.lan > 1 ? c.lan + ' lần, tổng ' : ''}${phutGiay(c.giay)}`,
+    cuaso: c => c.dang ? 'Vừa bấm sang cửa sổ khác, chưa quay lại' : `Bấm sang cửa sổ khác ${c.lan > 1 ? c.lan + ' lần, tổng ' : ''}${phutGiay(c.giay)}`,
     khong: () => 'Không thấy ai trước camera', nhieu: () => 'Có nhiều người trước camera', quay: () => 'Quay mặt đi lâu',
     cui: () => 'Hay nhìn xuống, có thể đang dùng điện thoại hoặc tài liệu', dt: () => 'Có thể đang cầm điện thoại',
     dan: c => `Dán một đoạn ${c.giay} ký tự vào bài tự luận`, tatcam: () => 'Tắt camera', roi: () => 'Rời phòng họp khi đang làm bài',
     mat: () => 'Mất tín hiệu giám sát', loi: () => 'Máy của em không chạy được giám sát camera', loidt: () => 'Máy của em không chạy được phần nhận ra điện thoại',
     nhanh: c => c.toc, don: c => c.toc,
   };
-  const chuCanh = c => VIEC[c.loai](c) + (c.lan > 1 ? ` (${c.lan} lần)` : '');
+  const chuCanh = c => VIEC[c.loai](c) + (c.lan > 1 && (c.dang || !['tab', 'cuaso'].includes(c.loai)) ? ` (${c.lan} lần)` : '');
+  const chuGhi = c => chuCanh(c) + (c.dang ? `, đã rời ${daDi(c)}` : '');      // lưu lại khi em còn chưa quay về
   function baoCanh(m) {
     let c = G.canh.find(x => x.ai === m.ai && x.loai === m.loai);
     if (c) { c.lan++; c.luc = Date.now(); c.dang = !!m.dang; G.canh = [c, ...G.canh.filter(x => x !== c)]; }      // vừa xảy ra thì lên đầu
     else G.canh.unshift(c = { stt: ++G.stt, lan: 1, luc: Date.now(), giay: 0, ...m });
     if (m.giay) c.giay = m.giay;
+    if (m.dang) c.di = Date.now();
     if (m.dang || $('ktPane').classList.contains('hidden') || chatPanelHidden()) toast(`${tenCua(c.ai)}: ${chuCanh(c)}`, 5000);
     vePane(); veTatCaO(); return c;
   }
@@ -169,7 +173,7 @@ const KT = (() => {
 
   function xuLy(c, ghi) {
     return bam(async () => {
-      if (ghi) await rpc('kt_ghi_nhan', { p_exam: G.chay.id, p_student: idThat(c), p_viec: chuCanh(c), p_da_xem: true });
+      if (ghi) await rpc('kt_ghi_nhan', { p_exam: G.chay.id, p_student: idThat(c), p_viec: chuGhi(c), p_da_xem: true });
       G.canh = G.canh.filter(x => x !== c); vePane(); veTatCaO();
       if (ghi) toast('Đã ghi nhận, xem lại được khi chấm bài.');
     });
@@ -193,7 +197,7 @@ const KT = (() => {
         broadcast({ type: 'kt', v: 'gio', con: conLai(), them: 5 }); nhip(); toast('Đã thêm 5 phút cho cả lớp.');
       }) }, '+ 5 phút'), h('button', { class: 'btn sm off', id: 'ktThu', disabled: !!G.dangThu, onclick: () => hoi('Thu bài ngay?', `${lam.length - nop} em đang làm. Bài đang làm sẽ được nộp luôn.`, 'Thu bài', () => thuBai()) }, G.dangThu ? 'Đang thu bài…' : 'Thu bài ngay')),
       G.chay.gs ? h('h3', {}, 'Cần xem lại') : h('p', { class: 'kt-mo' }, 'Bài này không bật giám sát.'),
-      ...(G.chay.gs ? G.canh.length ? G.canh.map(c => h('div', { class: 'kt-canh', 'data-loai': c.loai }, h('b', {}, tenCua(c.ai)), h('p', {}, chuCanh(c) + ', lúc ' + gio(c.luc)),
+      ...(G.chay.gs ? G.canh.length ? G.canh.map(c => h('div', { class: 'kt-canh', 'data-loai': c.loai }, h('b', {}, tenCua(c.ai)), h('p', {}, chuCanh(c) + ', lúc ' + gio(c.luc), c.dang && h('b', { class: 'kt-dadi', 'data-stt': c.stt }, 'Đã rời ' + daDi(c))),
         h('div', { class: 'kt-row' }, c.toc ? h('button', { class: 'btn sm', onclick: xuLy(c, false) }, 'Đã xem') : [h('button', { class: 'btn sm', onclick: xuLy(c, false) }, 'Bỏ qua'), h('button', { class: 'btn sm', onclick: xuLy(c, true) }, 'Ghi nhận')])))
         : [h('p', { class: 'kt-mo' }, 'Chưa có cảnh báo nào.')] : []),
     ] : [
@@ -211,7 +215,7 @@ const KT = (() => {
       broadcast({ type: 'kt', v: 'thu' });
       const con = G.canh.filter(c => !c.toc); G.canh = [];
       G.bang = await rpc('kt_bang', { p_exam: e.id }).catch(() => G.bang);
-      for (const c of con.reverse()) await Promise.resolve().then(() => rpc('kt_ghi_nhan', { p_exam: e.id, p_student: idThat(c), p_viec: chuCanh(c), p_da_xem: false })).catch(x => console.warn(x));
+      for (const c of con.reverse()) await Promise.resolve().then(() => rpc('kt_ghi_nhan', { p_exam: e.id, p_student: idThat(c), p_viec: chuGhi(c), p_da_xem: false })).catch(x => console.warn(x));
       clearInterval(G.nhip); G.chay = null; G.xong = { id: e.id, ten: e.ten }; veGio(null); veTatCaO();
       $('hChatInput').placeholder = 'Nhắn cho cả lớp…'; toast('Đã thu bài.');
       await taiDe().catch(() => {});
@@ -270,18 +274,20 @@ const KT = (() => {
       if (!data.session) return veChao('Bạn chưa đăng nhập. Hãy rời phòng, đăng nhập Gmail ở trang lớp rồi vào lại phòng họp.');
       const k = await run(sb.rpc('kt_vao', { p_exam: T.mo.id }));
       if (k.nop_luc) { T.xong = true; return veXong('Bạn đã nộp bài này', k.nop_luc); }
-      HinhDe.cua(k.cau).forEach(p => HinhDe.link(sb, p).then(u => { new Image().src = u; }, () => {}));      // tải sẵn hình để chuyển câu là thấy ngay
+      HinhDe.cua(k.cau).filter(p => /\.(?:webp|png)$/.test(p)).forEach(p => HinhDe.link(sb, p).then(u => { new Image().src = u; }, () => {}));      // tải sẵn hình để chuyển câu là thấy ngay
       T.cau = k.cau; T.het = new Date(k.het_luc).getTime(); T.lech = new Date(k.bay_gio).getTime() - Date.now(); T.dang = true; T.ticket = k.ticket; T.mo.gs = k.giam_sat;
       try { T.xem = JSON.parse(sessionStorage.getItem('kt-xem-' + T.mo.id)) || {}; } catch (e) { T.xem = {}; }
+      // Đề chia phần: mỗi phần một tab, giữ đúng thứ tự phần của đề
+      boNghe(); T.tab = T.cau.some(c => HinhDe.tach(c.hoi).phan) ? HinhDe.chiaTab(T.cau) : null; if (T.tab) { T.cau = T.tab.flatMap(t => t.cau); T.t = Math.max(0, T.tab.findIndex(t => t.cau.some(c => !co(c)))); }
       T.o = Math.max(0, T.cau.findIndex(c => !co(c))); T.xemTu = Date.now(); T.luuLuc = null; T.loiLuu = '';
       gui({ v: 'toi', ticket: T.ticket }); gui({ v: 'tien', n: daLam() }); baoBu();
       if (T.mo.gs) GS.bat();
       veDe();
     } catch (e) { console.warn(e); veChao(loi(e)); }
   }
-  function tinhXem() {                                                    // số giây đang mở từng câu, chỉ tính lúc tab hiện
-    const c = T.cau[T.o], t = Date.now(); if (!T.dang || !c) return;
-    if (!document.hidden) T.xem[c.id] = (T.xem[c.id] || 0) + Math.min(5000, t - T.xemTu);
+  function tinhXem() {                                                    // số giây từng câu hiện trên màn hình, chỉ tính lúc tab hiện
+    const dang = T.tab ? T.tab[T.t].cau : [T.cau[T.o]], t = Date.now(); if (!T.dang || !dang[0]) return;
+    if (!document.hidden) for (const c of dang) T.xem[c.id] = (T.xem[c.id] || 0) + Math.min(5000, t - T.xemTu);
     T.xemTu = t;
   }
   function nhipT() {
@@ -331,24 +337,86 @@ const KT = (() => {
     o.textContent = T.loiLuu || (T.cho.size ? 'Đang lưu…' : T.luuLuc ? 'Đã lưu lúc ' + gio(T.luuLuc) : 'Bài tự lưu khi bạn trả lời'); o.classList.toggle('kt-loi', !!T.loiLuu);
   }
 
+  /* ----- Phần nghe: mỗi em nghe trên máy mình, lượt nghe do máy chủ đếm riêng từng em ----- */
+  const NGHE = new Map();                                                 // file → khung nghe, giữ nguyên khi đổi tab để tiếng không bị ngắt
+  function tatNghe() { for (const o of NGHE.values()) o.am.pause(); }
+  function boNghe() { tatNghe(); for (const o of NGHE.values()) if (o.url) URL.revokeObjectURL(o.url); NGHE.clear(); }
+  function theNghe(file, lan) {
+    if (NGHE.has(file)) return NGHE.get(file).el;
+    const khoa = `kt-nghe-${T.mo.id}-${T.ticket}-${file.split('/')[1]}`, am = new Audio(), o = { am, url: '', da: 0, toiDa: lan, dang: false, vt: 0, san: false, loi: '' };      // dang: lượt đang nghe dở, vt: nghe tới giây nào
+    try { Object.assign(o, JSON.parse(localStorage.getItem(khoa)) || {}); } catch (e) {}
+    const nho = () => { try { localStorage.setItem(khoa, JSON.stringify({ da: o.da, dang: o.dang, vt: o.vt })); } catch (e) {} };
+    const nut = h('button', { class: 'btn primary', 'data-nghe': '', onclick: bam(bamNghe) }), chu = h('span', { class: 'kt-luot', role: 'status' }), thanh = h('i'), giay = h('span', { class: 'kt-mo' });
+    const phut = t => isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '';
+    const veN = () => {
+      const chay = !am.paused && !am.ended, het = !o.dang && o.toiDa > 0 && o.da >= o.toiDa;
+      nut.textContent = chay ? 'Tạm dừng' : o.dang ? 'Nghe tiếp' : o.da ? 'Nghe lại' : 'Nghe'; nut.disabled = !o.san || het;
+      chu.textContent = o.loi || (!o.san ? 'Đang tải âm thanh…' : o.toiDa === 0 ? 'Nghe không giới hạn' : het ? 'Đã hết lượt nghe' : o.dang ? `Đang nghe lượt ${o.da}/${o.toiDa}` : `Còn ${o.toiDa - o.da} lượt nghe`);
+      thanh.style.width = (am.duration ? Math.min(100, (am.currentTime || o.vt) / am.duration * 100) : 0) + '%'; giay.textContent = am.duration ? `${phut(am.currentTime || o.vt)} / ${phut(am.duration)}` : '';
+    };
+    // Chưa cập nhật database thì vẫn nghe được, lượt nghe chỉ đếm trên máy này
+    const hoi = async them => { try { return await run(T.sb.rpc('kt_nghe', { p_exam: T.mo.id, p_file: file, p_them: them })); } catch (e) { if (e.code === 'PGRST202' || /kt_nghe.*(?:not exist|schema cache)|Could not find the function/i.test(e.message || '')) { console.warn('Database chưa có kt_nghe:', e.message); return null; } throw e; } };
+    async function bamNghe() {
+      if (!am.paused) return am.pause();
+      if (!o.dang) {
+        const k = await hoi(true); if (!k && o.toiDa > 0 && o.da >= o.toiDa) return veN();
+        o.da = k ? k.da : o.da + 1; if (k) o.toiDa = k.toi_da; o.dang = true; o.vt = 0; nho();
+      }
+      for (const x of NGHE.values()) if (x !== o) x.am.pause();
+      if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Đã tắt mic để tiếng phần nghe không lọt vào phòng.'); }
+      if (Math.abs(am.currentTime - o.vt) > 1) am.currentTime = o.vt;
+      try { await am.play(); } catch (e) { console.warn(e); } veN();      // trình duyệt chặn thì nút thành "Nghe tiếp", bấm lại không mất lượt
+    }
+    let luuLuc = 0;
+    am.ontimeupdate = () => { if (am.seeking) return; o.vt = am.currentTime; if (S.micTrack && S.micTrack.enabled && !am.paused) setMic(false); if (Date.now() - luuLuc > 1000) { luuLuc = Date.now(); nho(); } veN(); };
+    am.onplay = am.onpause = am.onloadedmetadata = veN; am.onended = () => { o.dang = false; o.vt = 0; nho(); veN(); };
+    const nap = async (n = 0) => {                                        // tải trọn file trước rồi mới cho nghe: mạng chập chờn không làm mất lượt
+      try {
+        const [r, k] = await Promise.all([HinhDe.link(T.sb, file).then(u => fetch(u)), hoi(false)]); if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (k) { if (k.da !== o.da) { o.dang = false; o.vt = 0; } o.da = k.da; o.toiDa = k.toi_da; }                  // đã nghe thêm trên máy khác
+        o.url = URL.createObjectURL(await r.blob()); am.src = o.url; o.san = true; o.loi = ''; veN();
+      } catch (e) { console.warn('Chưa tải được âm thanh:', e); o.loi = 'Chưa tải được âm thanh, đang thử lại…'; veN(); if (T.dang && NGHE.get(file) === o) setTimeout(() => nap(n + 1), Math.min(15000, 2000 * (n + 1))); }
+    };
+    o.el = h('div', { class: 'kt-nghe', 'data-file': file }, nut, h('div', { class: 'kt-nghe-giua' }, h('div', { class: 'kt-row' }, chu, giay), h('div', { class: 'kt-thanh' }, thanh)));
+    NGHE.set(file, o); veN(); nap(); return o.el;
+  }
+
+  /* ----- Một câu: đề, chỗ trả lời. Đổi đáp án thì sửa tại chỗ, không vẽ lại trang ----- */
+  function capNhatSo(i) {
+    const q = T.cau[i], b = $('ktLam').querySelector(`[data-so="${i}"]`); if (b) { b.classList.toggle('co', co(q)); b.classList.toggle('dau', T.dau.has(q.id)); b.setAttribute('aria-label', nhanSo(i)); }
+    if (T.tab) $('ktLam').querySelectorAll('[data-tabkt]').forEach((o, k) => { const t = T.tab[k], n = t.cau.filter(co).length; o.querySelector('small').textContent = `${n}/${t.cau.length}`; o.classList.toggle('du', n === t.cau.length); });
+  }
+  const nhanSo = i => 'Câu ' + (i + 1) + (co(T.cau[i]) ? ', đã trả lời' : '') + (T.dau.has(T.cau[i].id) ? ', cần xem lại' : '');
+  function veCau(c, i) {
+    const chuDau = () => T.dau.has(c.id) ? 'Bỏ đánh dấu' : 'Xem lại sau', nutDau = h('button', { class: 'btn sm' + (T.dau.has(c.id) ? ' dang' : ''), id: T.tab ? null : 'ktDanhDau', 'data-dau': '', 'aria-pressed': String(T.dau.has(c.id)), onclick: () => { T.dau.has(c.id) ? T.dau.delete(c.id) : T.dau.add(c.id); nutDau.textContent = chuDau(); nutDau.classList.toggle('dang', T.dau.has(c.id)); nutDau.setAttribute('aria-pressed', String(T.dau.has(c.id))); capNhatSo(i); } }, chuDau());
+    const nutDa = c.loai === 'tn' ? c.da.map((chu, k) => h('button', { class: 'kt-da' + (c.tra_loi === String(k) ? ' sel' : ''), 'aria-pressed': String(c.tra_loi === String(k)), onclick: () => { ghi(c, String(k)); nutDa.forEach((b, n) => { b.classList.toggle('sel', n === k); b.setAttribute('aria-pressed', String(n === k)); }); capNhatSo(i); } }, h('i', {}, 'ABCDEFGH'[k]), h('span', {}, HinhDe.ve(T.sb, chu, 'Hình đáp án ' + 'ABCDEFGH'[k])))) : null;
+    const hoi = HinhDe.ve(T.sb, c.hoi);
+    return h('div', { class: 'kt-cau', 'data-cau': i }, h('div', { class: 'kt-cau-dau' }, h('p', { class: 'kt-mo' }, `Câu ${i + 1}, ${so(c.diem)} điểm`), nutDau), hoi.some(x => x.textContent || x.nodeType === 1 || typeof x === 'string' && x) && h('p', { class: 'kt-cauhoi' }, hoi),
+      nutDa || h('textarea', { class: 'field kt-tuluan', id: T.tab ? null : 'ktTuLuan', maxlength: 10000, placeholder: 'Nhập bài làm của bạn', 'aria-label': 'Bài làm câu ' + (i + 1), value: c.tra_loi || '',
+        oninput: e => { GS.goLuc = Date.now(); ghi(c, e.target.value, true); capNhatSo(i); },
+        onpaste: e => { const l = (e.clipboardData.getData('text') || '').length; if (T.mo.gs && l >= 80) gui({ v: 'bao', k: 'dan', n: l }); } }));
+  }
   function veDe() {
     if (!T.dang) return;
-    const ds = T.cau, c = ds[T.o], n = ds.length, sang = i => () => { tinhXem(); T.o = i; T.xemTu = Date.now(); veDe(); $('ktLam').querySelector('.kt-than').scrollTop = 0; };
-    const cham = ds.map((q, i) => h('button', { class: 'kt-so' + (T.dau.has(q.id) ? ' dau' : '') + (co(q) ? ' co' : '') + (i === T.o ? ' nay' : ''), 'aria-label': 'Câu ' + (i + 1) + (co(q) ? ', đã trả lời' : '') + (T.dau.has(q.id) ? ', cần xem lại' : ''), 'aria-current': i === T.o ? 'true' : null, onclick: sang(i) }, i + 1));
-    const chon = k => () => { ghi(c, String(k)); veDe(); $('ktLam').querySelector('.kt-da.sel').focus(); };
-    $('ktLam').replaceChildren(
+    const theoTab = !!T.tab, tab = theoTab ? T.tab[T.t] : null, nay = theoTab ? tab.cau.map(c => T.cau.indexOf(c)) : T.cau.map((_, i) => i), n = theoTab ? T.tab.length : T.cau.length, vt = theoTab ? T.t : T.o;
+    const sang = i => () => { tinhXem(); if (theoTab) T.t = i; else T.o = i; T.xemTu = Date.now(); veDe(); $('ktLam').querySelector('.kt-than').scrollTop = 0; };
+    const toi = i => () => { if (!theoTab) return sang(i)(); $('ktLam').querySelector(`[data-cau="${i}"]`).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+    const cham = nay.map(i => h('button', { class: 'kt-so' + (T.dau.has(T.cau[i].id) ? ' dau' : '') + (co(T.cau[i]) ? ' co' : '') + (!theoTab && i === T.o ? ' nay' : ''), 'data-so': i, 'aria-label': nhanSo(i), 'aria-current': !theoTab && i === T.o ? 'true' : null, onclick: toi(i) }, i + 1));
+    const tenTab = (t, i) => t.ten || `Phần ${i + 1}`;
+    const daVe = new Set(), nghe1 = g => g.nghe && !daVe.has(g.nghe) && (daVe.add(g.nghe), theNghe(g.nghe, g.lan));      // hai nhóm câu chung một file thì nút nghe hiện một lần, ở trên cùng
+    const nhomEl = g => [nghe1(g), HinhDe.theDan('', g.dan), ...g.cau.map(c => veCau(c, T.cau.indexOf(c)))];
+    // Bài đọc dài: máy tính rộng thì để bài đọc bên trái, câu hỏi bên phải
+    const khungEl = k => { const doc = k.chung || (k.nhom[0].dan.length > 450 && !k.nhom[0].nghe ? k.nhom[0].dan : ''); if (!doc) return h('section', { class: 'kt-khung' }, k.nhom.map(nhomEl));
+      return h('section', { class: 'kt-khung dai' }, HinhDe.theDan('', doc), h('div', {}, k.nhom.map(g => nhomEl(k.chung ? g : { ...g, dan: '' })))); };
+    $('ktLam').replaceChildren(...[
       h('p', { class: 'kt-bao' + (T.ketNoiMat ? '' : ' hidden'), id: 'ktMat', role: 'status' }, 'Mất kết nối với phòng họp. Bài vẫn làm và lưu bình thường.', h('button', { class: 'btn sm', onclick: bam(vaoLai) }, 'Vào lại phòng họp')),
       h('p', { class: 'kt-bao' + (camIsOk() ? ' hidden' : ''), id: 'ktCam' }, 'Camera đang tắt.', h('button', { class: 'btn sm', onclick: () => $('camRetry').click() }, 'Bật lại camera')),
+      theoTab && h('div', { class: 'kt-tab', role: 'tablist', 'aria-label': 'Các phần của đề' }, T.tab.map((t, i) => { const lam = t.cau.filter(co).length; return h('button', { role: 'tab', 'data-tabkt': i, class: (i === T.t ? 'nay' : '') + (lam === t.cau.length ? ' du' : ''), 'aria-selected': String(i === T.t), title: tenTab(t, i), onclick: sang(i) }, h('span', {}, tenTab(t, i)), h('small', {}, `${lam}/${t.cau.length}`)); })),
       h('div', { class: 'kt-dau' }, cham, h('span', { class: 'kt-luu', id: 'ktLuu', role: 'status' })),
-      h('div', { class: 'kt-than' }, h('p', { class: 'kt-mo' }, `Câu ${T.o + 1}, ${so(c.diem)} điểm`), h('p', { class: 'kt-cauhoi' }, HinhDe.ve(T.sb, c.hoi)),
-        c.loai === 'tn' ? c.da.map((chu, k) => h('button', { class: 'kt-da' + (c.tra_loi === String(k) ? ' sel' : ''), 'aria-pressed': String(c.tra_loi === String(k)), onclick: chon(k) }, h('i', {}, 'ABCDEFGH'[k]), h('span', {}, HinhDe.ve(T.sb, chu, 'Hình đáp án ' + 'ABCDEFGH'[k]))))
-          : h('textarea', { class: 'field', id: 'ktTuLuan', maxlength: 10000, placeholder: 'Nhập bài làm của bạn', 'aria-label': 'Bài làm', value: c.tra_loi || '',
-            oninput: e => { GS.goLuc = Date.now(); ghi(c, e.target.value, true); cham[T.o].classList.toggle('co', co(c)); },
-            onpaste: e => { const l = (e.clipboardData.getData('text') || '').length; if (T.mo.gs && l >= 80) gui({ v: 'bao', k: 'dan', n: l }); } })),
-      h('div', { class: 'kt-cuoi' }, h('button', { class: 'btn', disabled: T.o === 0, onclick: sang(T.o - 1) }, 'Câu trước'),
-        h('button', { class: 'btn' + (T.dau.has(c.id) ? ' dang' : ''), id: 'ktDanhDau', 'aria-pressed': String(T.dau.has(c.id)), onclick: () => { T.dau.has(c.id) ? T.dau.delete(c.id) : T.dau.add(c.id); veDe(); $('ktDanhDau').focus(); } }, T.dau.has(c.id) ? 'Bỏ đánh dấu' : 'Xem lại sau'),
-        T.o < n - 1 ? h('button', { class: 'btn primary', id: 'ktSau', onclick: sang(T.o + 1) }, 'Câu sau') : h('button', { class: 'btn primary', id: 'ktNop', onclick: hoiNop }, 'Nộp bài')));
-    veLuu();
+      h('div', { class: 'kt-than' + (theoTab ? ' theo-tab' : '') }, theoTab ? tab.khung.map(khungEl) : veCau(T.cau[T.o], T.o)),
+      h('div', { class: 'kt-cuoi' }, h('button', { class: 'btn', disabled: vt === 0, onclick: sang(vt - 1) }, theoTab ? 'Phần trước' : 'Câu trước'),
+        vt < n - 1 ? h('button', { class: 'btn primary', id: 'ktSau', onclick: sang(vt + 1) }, theoTab ? 'Phần sau' : 'Câu sau') : h('button', { class: 'btn primary', id: 'ktNop', onclick: hoiNop }, 'Nộp bài'))].filter(Boolean));
+    $('ktLam').querySelector('.kt-tab .nay')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); veLuu();
   }
   function hoiNop() {
     const ke = f => T.cau.map((q, i) => f(q) ? i + 1 : 0).filter(Boolean).join(', '), trong = ke(q => !co(q)), lai = ke(q => T.dau.has(q.id));
@@ -361,10 +429,10 @@ const KT = (() => {
     const luc = await run(T.sb.rpc('kt_nop', { p_exam: T.mo.id }));
     gui({ v: 'nop' }); dungLam(); veXong(tieuDe, luc);
   }
-  function dungLam() { T.dang = false; T.xong = true; GS.tat(); veGio(null); document.querySelectorAll('.modal .modal-card #ktDongY').forEach(b => b.closest('.modal').remove()); }
+  function dungLam() { T.dang = false; T.xong = true; GS.tat(); boNghe(); veGio(null); document.querySelectorAll('.modal .modal-card #ktDongY').forEach(b => b.closest('.modal').remove()); }
   async function ketThuc(tieuDe) {                                        // hết giờ hoặc giáo viên thu bài
     if (T.ket || !T.dang) return T.ket;
-    const o = $('ktTuLuan'); if (o) o.disabled = true;
+    tatNghe(); $('ktLam').querySelectorAll('.kt-tuluan').forEach(o => { o.disabled = true; });
     return (T.ket = (async () => {
       await Promise.race([luuHet(), cho(4000)]).catch(() => {});
       try { await nop(tieuDe); } catch (e) { console.warn(e); dungLam(); veXong(tieuDe, null); }      // máy chủ tự nộp bài khi thu
@@ -390,7 +458,7 @@ const KT = (() => {
     if (!m) return toast('Giáo viên chưa mở lại phòng họp. Bạn cứ làm bài tiếp, bài vẫn được lưu.', 6000);
     T.dang = false; location.href = location.pathname + '?ngay&t=' + Date.now() + '#' + m.code;
   }
-  function thoi() { T.dang = false; clearInterval(T.nhip); GS.tat(); veGio(null); }                       // rời phòng
+  function thoi() { T.dang = false; clearInterval(T.nhip); GS.tat(); boNghe(); veGio(null); }                       // rời phòng
   // Mất phòng họp giữa giờ: vẫn cho làm tiếp, bài lưu thẳng lên máy chủ
   function giuLai(msg) {
     if (!T.dang) return false;

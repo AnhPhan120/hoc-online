@@ -223,3 +223,16 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .co-hinh{flex-wrap:wrap}
 #ktCau .card>.row{flex-wrap:wrap}
 #ktCau h3{white-space:nowrap;min-width:max-content}
+.phan-de{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:12px 14px;border-radius:12px;background:var(--bg2);border-left:3px solid #ffc94d}
+.phan-de b{display:block}
+.phan-de b + div{margin-top:4px}
+.xem .phan-de{margin-bottom:12px;max-height:260px;overflow-y:auto;font-size:14px}
+.phan-soan{border-left:3px solid #ffc94d}
+.ten-phan.field{margin-top:12px;font-weight:600}
+.chip.v{background:rgba(255,201,77,.16);color:#ffd98a}
+.nghe{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.nghe.co{display:block;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line2)}
+.nghe .row{flex-wrap:wrap;overflow-wrap:anywhere}
+.nghe audio{display:block;width:100%;margin-top:10px}
+.nghe .lan{margin-top:10px;gap:10px;font-size:14px}
+.nghe .lan .field{width:auto}

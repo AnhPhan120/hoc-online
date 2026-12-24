@@ -303,7 +303,28 @@ await db.query(`update public.exams set ends_at = now() - interval '6 seconds' w
 check(/đã đóng/.test(await luu(an, 'cau3', 'trễ', ex2)) && /đã đóng/.test(await loi(binh, 'select kt_vao($1)', [ex2])), 'Hết giờ theo đồng hồ máy chủ: không ghi, không vào được nữa');
 check((await q(lan, 'select * from kt_bang($1)', [ex2])).find(r => r.student_id === an).submitted_at !== null, 'Hết giờ thì bài đang làm tự được nộp');
 check(await n(an, 'delete from exams where id=$1', [ex2]).catch(() => 0) === 0 && await n(minh, 'delete from exams where id=$1', [ex2]) === 0, 'Học sinh, giáo viên khác không xóa được bài kiểm tra');
-check((await db.query(`select count(*)::int c from pg_proc p join pg_namespace s on s.oid=p.pronamespace where p.proname like 'kt\\_%' and (has_function_privilege('anon', p.oid, 'execute') or (s.nspname='private' and has_function_privilege('authenticated', p.oid, 'execute')))`)).rows[0].c === 0, 'Hàm kiểm tra: người chưa đăng nhập không gọi được, hàm nội bộ không ai gọi được');
+// kt_file_mo là ngoại lệ: quy tắc mở file trong kho phải gọi được nó, và nó chỉ trả lời có hoặc không
+check((await db.query(`select count(*)::int c from pg_proc p join pg_namespace s on s.oid=p.pronamespace where p.proname like 'kt\\_%' and (has_function_privilege('anon', p.oid, 'execute') or (s.nspname='private' and p.proname <> 'kt_file_mo' and has_function_privilege('authenticated', p.oid, 'execute')))`)).rows[0].c === 0, 'Hàm kiểm tra: người chưa đăng nhập không gọi được, hàm nội bộ không ai gọi được');
+
+// ---- Phần nghe: lượt nghe riêng từng em, máy chủ đếm ----
+const AM = `${lopKT.id}/kt-11111111-1111-4111-8111-111111111111.mp3`, AM0 = `${lopKT.id}/kt-22222222-2222-4222-8222-222222222222.mp3`, LA = `${lopKT.id}/kt-33333333-3333-4333-8333-333333333333.mp3`;
+const ex3 = await taoDe(lan, lopKT.id, [{ ...DE[0], hoi: `[[phan:0|Part 1|${AM}|2]]Nghe[[/phan]]\nCâu nghe` }, { ...DE[1], hoi: `[[phan:1|Part 2|${AM0}|0]]Nghe[[/phan]]\nCâu nghe` }]);
+for (const f of [AM, AM0, LA]) await them(lan, 'de-bai', f);
+const nghe = (uid, f, t = true) => loi(uid, 'select kt_nghe($1,$2,$3)', [ex3, f, t]), xemNghe = async (uid, f) => (await q(uid, 'select kt_nghe($1,$2) j', [ex3, f]))[0].j;
+const thayFile = async uid => (await q(uid, `select name from storage.objects where bucket_id='de-bai' and name like $1 order by name`, [lopKT.id + '/kt-%'])).map(r => r.name).join();
+check(await thayFile(an) === '' && (await thayFile(lan)).split(',').length === 3, 'Chưa bắt đầu bài: học sinh chưa thấy file nghe, giáo viên thấy');
+check(/không dành cho bạn/.test(await nghe(an, AM)), 'Chưa bắt đầu bài thì không nghe được');
+await q(lan, 'select kt_bat_dau($1)', [ex3]);
+check(await thayFile(an) === [AM, AM0].join() && await thayFile(chi) === '', 'Bắt đầu rồi: học sinh mở được đúng file của bài, người ngoài lớp thì không');
+check(/chưa vào làm/.test(await nghe(an, AM)), 'Chưa vào làm bài thì chưa tính lượt nghe'); await vao(an, ex3); await vao(binh, ex3);
+check(await nghe(an, AM) === 'ok' && await nghe(an, AM) === 'ok' && /hết số lượt/.test(await nghe(an, AM)), 'Giáo viên cho 2 lượt: lượt thứ 3 bị máy chủ chặn');
+check(JSON.stringify([await xemNghe(an, AM), await xemNghe(binh, AM), await xemNghe(an, AM0)].map(x => [x.da, x.toi_da])) === '[[2,2],[0,2],[0,0]]', 'Lượt nghe riêng từng em, riêng từng phần, hỏi thì không mất lượt');
+for (let i = 0; i < 4; i++) await nghe(an, AM0); check((await xemNghe(an, AM0)).da === 4, 'Đặt 0 là nghe không giới hạn');
+check(/Không có phần nghe/.test(await nghe(an, LA)) && /Không có phần nghe/.test(await nghe(an, '|')) && /Không có phần nghe/.test(await nghe(an, null)), 'File không thuộc bài thì bị từ chối');
+check(/không dành cho bạn/.test(await nghe(chi, AM)) && await nghe(null, AM) !== 'ok', 'Người ngoài lớp, người chưa đăng nhập không gọi được');
+await chan('Học sinh tự sửa số lượt nghe', an, `update exam_attempts set plays = '{}' where exam_id = $1`, [ex3]);
+await q(binh, 'select kt_nop($1)', [ex3]); check(/đã nộp/.test(await nghe(binh, AM)), 'Nộp bài rồi thì không nghe thêm được');
+await q(lan, 'select kt_thu_bai($1)', [ex3]); check(/đã đóng/.test(await nghe(an, AM0)), 'Thu bài rồi thì không nghe thêm được');
 
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);
