@@ -71,10 +71,10 @@ Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập 
 
 ### 4. Dành cho học sinh
 **Vào lớp**
-1. Bấm **Đăng nhập là học sinh**, nhập **mã lớp học** giáo viên gửi rồi bấm **Xin vào lớp**.
-2. Chờ giáo viên đồng ý, lớp sẽ tự hiện ở cột trái. Muốn vào thêm lớp khác thì bấm **+ Vào lớp**.
-3. Khi có cuộc họp, bấm **Tham gia** ở tab **Cuộc họp**.
-4. Kiểm tra họ tên, bấm **Vào phòng**, rồi cho phép dùng camera và micro.
+1. Bấm **Đăng nhập là học sinh**. Lần đầu, nhập họ tên thật của bạn. Tên chỉ nhập một lần và không tự đổi được.
+2. Nhập **mã lớp học** giáo viên gửi rồi bấm **Xin vào lớp**.
+3. Chờ giáo viên đồng ý, lớp sẽ tự hiện ở cột trái. Muốn vào thêm lớp khác thì bấm **+ Vào lớp**.
+4. Khi có cuộc họp, bấm **Tham gia** ở tab **Cuộc họp** là vào phòng luôn. Lần đầu, hãy cho phép dùng camera và micro khi trình duyệt hỏi.
 5. Giữ camera bật trong suốt buổi học. Nếu tắt, bài giảng bị che và tắt tiếng cho tới khi bạn bấm **Bật lại camera**.
 
 **Nộp bài**

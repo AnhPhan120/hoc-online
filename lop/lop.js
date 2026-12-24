@@ -138,6 +138,31 @@ function veDangNhap(msg) {
     h('small', {}, h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 
+/* ---------- Họ tên: học sinh nhập một lần duy nhất, ở lần đăng nhập đầu tiên ---------- */
+const canTen = m => m.da_dat_ten === false && !m.is_teacher && m.yeu_cau_gv !== 'cho';
+function veDatTen() {
+  const o = h('input', { class: 'field', id: 'hoTen', maxlength: 50, required: true, autocomplete: 'name', placeholder: 'VD: Nguyễn Văn An' });
+  const err = h('p', { class: 'err', role: 'alert' });
+  app.replaceChildren(h('div', { class: 'login' }, h('form', { class: 'box', id: 'datTen', onsubmit: act(async () => {
+    const ten = o.value.replace(/\s+/g, ' ').trim();
+    if (ten.length < 2 || !/\p{L}/u.test(ten)) throw new Error('Họ tên cần ít nhất 2 ký tự và có chữ cái.');
+    await run(sb.rpc('dat_ten', { p_ten: ten }));
+    st.me = await run(sb.rpc('vao_he_thong'));
+    await vaoTrang();
+  }, err) },
+    h('h1', {}, 'Họ tên của bạn'),
+    h('p', { class: 'muted' }, 'Giáo viên thấy tên này khi điểm danh, họp và chấm bài.'),
+    h('label', { class: 'l', for: 'hoTen', style: 'text-align:left' }, 'Họ và tên'), o,
+    h('small', {}, 'Bạn chỉ nhập một lần và không tự đổi được, hãy kiểm tra kỹ.'),
+    h('button', { class: 'btn primary', type: 'submit', style: 'width:100%;margin-top:18px;padding:12px' }, 'Tiếp tục'), err,
+    h('small', {}, st.me.email + ' · ', h('a', { href: '#', id: 'doiTk', onclick: e => { e.preventDefault(); act(dangXuat, err)(); } }, 'Dùng Gmail khác')))));
+  o.focus();
+}
+async function dangXuat() {
+  await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap();
+  st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); veSoYeuCau();
+}
+
 /* ---------- Khung chính ---------- */
 async function taiLop() {
   const gv = st.me.is_teacher;
@@ -173,7 +198,7 @@ function veKhung() {
       !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
       h('div', { class: 'me' }, avatar(st.me.full_name, true),
         h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
-        h('button', { class: 'btn sm', onclick: act(async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap(); st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); veSoYeuCau(); }) }, 'Thoát'))),
+        h('button', { class: 'btn sm', onclick: act(dangXuat) }, 'Thoát'))),
     h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }))));
   veNav(); veSoYeuCau();
 }
@@ -399,7 +424,7 @@ async function veHocSinh() {
 
 /* ---------- Tab Cuộc họp ---------- */
 function moPhong(url) {
-  try { localStorage.setItem('lophoc-name', st.me.full_name.slice(0, 30)); } catch (e) {}      // điền sẵn tên thật ở phòng họp
+  try { localStorage.setItem('lophoc-name', st.me.full_name.slice(0, 30)); } catch (e) {}      // phòng họp dùng luôn tên này
   sessionStorage.setItem('lophoc-ve', location.hash);                                          // họp xong quay về đúng nhóm này
   location.href = url;
 }
@@ -413,11 +438,11 @@ function theHop() {
       await run(sb.from('meetings').update({ ended_at: new Date().toISOString() }).eq('id', m.id));
       await taiHop(); veNav(); await veLop();
     }) }, 'Đánh dấu kết thúc')
-      : h('button', { class: 'btn primary', id: 'thamGia', onclick: () => moPhong('phong/#' + m.code) }, 'Tham gia')));
+      : h('button', { class: 'btn primary', id: 'thamGia', onclick: () => moPhong('phong/?ngay#' + m.code) }, 'Tham gia')));
   if (!laGV()) {
     const ma = h('input', { class: 'field', id: 'maPhong', maxlength: 6, pattern: '[A-Za-z0-9]{6}', required: true, title: 'Mã gồm 6 ký tự', placeholder: 'Mã phòng', 'aria-label': 'Mã phòng', style: 'width:130px' });
     return h('div', { class: 'empty', id: 'hopTrong' }, 'Hiện không có cuộc họp. Khi giáo viên bắt đầu, nút Tham gia sẽ hiện ở đây.',
-      h('form', { class: 'row', style: 'justify-content:center;margin-top:18px', onsubmit: e => { e.preventDefault(); moPhong('phong/#' + ma.value.trim().toUpperCase()); } },
+      h('form', { class: 'row', style: 'justify-content:center;margin-top:18px', onsubmit: e => { e.preventDefault(); moPhong('phong/?ngay#' + ma.value.trim().toUpperCase()); } },
         h('small', {}, 'Giáo viên gửi mã phòng?'), ma, h('button', { class: 'btn sm', type: 'submit' }, 'Vào')));
   }
   const ten = h('input', { class: 'field', id: 'tenHop', maxlength: 120, placeholder: 'VD: Ôn tập chương 1' });
@@ -564,13 +589,15 @@ function hopCham(b, s, ten) {
 
 /* ---------- Tự cập nhật: 10 giây một lần khi đang xem trang ---------- */
 async function capNhat() {
-  if (!st.me || document.hidden || document.querySelector('dialog')) return;
+  if (!st.me || canTen(st.me) || document.hidden || document.querySelector('dialog')) return;
   try {
     if (st.me.yeu_cau_gv === 'cho' && !st.me.is_teacher) {        // đang chờ duyệt: xem quản trị viên đã trả lời chưa
       const me = await run(sb.rpc('vao_he_thong'));
       if (!st.me) return;
       if (me.is_teacher || me.yeu_cau_gv !== 'cho') {
-        st.me = me; veKhung(); await veLop();
+        st.me = me;
+        if (canTen(me)) return veDatTen();                         // bị từ chối làm giáo viên → dùng như học sinh
+        veKhung(); await veLop();
         toast(me.is_teacher ? 'Bạn đã được cấp quyền giáo viên. Bấm "+ Tạo nhóm" để bắt đầu.' : 'Yêu cầu làm giáo viên chưa được chấp nhận.');
       }
     }
@@ -600,6 +627,14 @@ setInterval(() => { if (st.me && st.me.is_admin) taiYeuCau().catch(e => console.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) capNhat(); });
 
 /* ---------- Khởi động ---------- */
+async function vaoTrang() {
+  if (canTen(st.me)) return veDatTen();
+  veKhung();
+  if (st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e));
+  const [lop, tab, bai] = location.hash.slice(1).split('/');
+  await taiLop();
+  await moLop((st.classes.find(c => c.id === lop) || st.classes[0] || {}).id, st.classes.some(c => c.id === lop) ? tab : 'hop', st.classes.some(c => c.id === lop) ? bai : null);
+}
 (async () => {
   const loiVe = new URLSearchParams(location.search).get('error_description');
   try {
@@ -610,10 +645,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) capN
       sessionStorage.removeItem(XIN_GV);
       if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
     }
-    veKhung();
-    if (st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e));
-    const [lop, tab, bai] = location.hash.slice(1).split('/');
-    await taiLop();
-    await moLop((st.classes.find(c => c.id === lop) || st.classes[0] || {}).id, st.classes.some(c => c.id === lop) ? tab : 'hop', st.classes.some(c => c.id === lop) ? bai : null);
+    await vaoTrang();
   } catch (e) { console.warn(e); st.me = null; veDangNhap(loi(e)); }
 })();

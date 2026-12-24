@@ -196,5 +196,21 @@ await q(qt, `select thu_hoi_giao_vien('co.lan@gmail.com')`);
 await chan('Cô Lan bị thu hồi quyền: xem yêu cầu vào lớp', lan, 'select * from ds_xin_vao_lop()');
 await chan('Cô Lan bị thu hồi quyền: cho học sinh vào lớp', lan, `select tra_loi_vao_lop($1, 'an.nguyen@gmail.com', true)`, [lm.id]);
 
+// ---- Họ tên học sinh: chỉ nhập một lần ----
+const toi = async uid => (await q(uid, 'select public.vao_he_thong() j'))[0].j;
+const datTen = (uid, t) => q(uid, 'select dat_ten($1) t', [t]).then(r => r[0].t, e => 'LỖI ' + e.message);
+await chan('Chưa đăng nhập đặt tên', null, `select dat_ten('Ai Đó')`);
+await chan('Tài khoản mạo danh đặt tên', gia, `select dat_ten('Ai Đó')`);
+check((await toi(binh)).da_dat_ten === false && (await toi(binh)).full_name === 'Trần Thị Bình', 'Chưa nhập tên: tạm dùng tên Google');
+let sai = 0;
+for (const t of ['', ' ', 'A', '12345', '...', '\u200b\u200b\u200b', 'x'.repeat(51), null]) sai += /^LỖI Họ tên cần/.test(await datTen(binh, t));
+check(sai === 8, 'Tên trống, quá ngắn, quá dài, không có chữ cái, toàn ký tự ẩn: đều bị từ chối');
+check(await datTen(binh, '  Trần \t Thị\u00a0Bình\u202e  B ') === 'Trần Thị Bình B', 'Tên được gộp khoảng trắng và bỏ ký tự ẩn');
+check((await toi(binh)).full_name === 'Trần Thị Bình B' && (await toi(binh)).da_dat_ten === true, 'Đăng nhập lại: giữ tên đã nhập, không lấy lại tên Google');
+check(/đã nhập họ tên rồi/.test(await datTen(binh, 'Tên Khác')) && (await toi(binh)).full_name === 'Trần Thị Bình B', 'Không đổi được tên lần thứ hai');
+await chan('Bình sửa thẳng tên trong bảng', binh, `update profiles set full_name = 'Tên Khác', name_set = false where id = $1`, [binh]);
+check(await datTen(chi, 'Ý Ê') === 'Ý Ê' && (await toi(an)).da_dat_ten === false, 'Tên chỉ có chữ có dấu vẫn hợp lệ; đặt tên không ảnh hưởng người khác');
+check(/^LỖI Giáo viên/.test(await datTen(minh, 'Tên Khác')), 'Giáo viên không qua bước nhập tên');
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

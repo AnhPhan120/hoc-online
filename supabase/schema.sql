@@ -55,6 +55,8 @@ create table if not exists public.profiles (
   email_key text not null,
   full_name text not null
 );
+-- true = học sinh đã tự nhập họ tên (chỉ một lần), từ đó không lấy tên Google nữa
+alter table public.profiles add column if not exists name_set boolean not null default false;
 
 create table if not exists public.classes (
   id           uuid primary key default gen_random_uuid(),
@@ -375,7 +377,7 @@ grant insert (assignment_id, note, files), update (note, files) on public.submis
 -- Gọi sau khi đăng nhập: lưu tên từ tài khoản Google và cho biết có phải giáo viên không
 create or replace function public.vao_he_thong() returns json
 language plpgsql security definer set search_path = '' as $$
-declare n text; e text;
+declare n text; e text; d boolean;
 begin
   select i.identity_data ->> 'email',
          left(coalesce(nullif(trim(i.identity_data ->> 'full_name'), ''), nullif(trim(i.identity_data ->> 'name'), ''),
@@ -384,9 +386,30 @@ begin
     from auth.identities i where i.user_id = auth.uid() and i.provider = 'google' limit 1;
   if e is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
   insert into public.profiles (id, email, email_key, full_name) values (auth.uid(), e, private.email_key(e), n)
-    on conflict (id) do update set email = excluded.email, email_key = excluded.email_key, full_name = excluded.full_name;
-  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
+    on conflict (id) do update set email = excluded.email, email_key = excluded.email_key,
+      full_name = case when public.profiles.name_set then public.profiles.full_name else excluded.full_name end
+    returning full_name, name_set into n, d;
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
     'yeu_cau_gv', (select r.status from private.teacher_requests r where r.email_key = private.email_key(e)));
+end $$;
+
+-- Học sinh nhập họ tên một lần duy nhất, ở lần đăng nhập đầu tiên
+create or replace function public.dat_ten(p_ten text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare k text := private.my_key(); n text;
+begin
+  if k is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  if private.is_teacher() then raise exception 'Giáo viên dùng tên của tài khoản Google.'; end if;
+  -- gộp khoảng trắng, bỏ ký tự điều khiển và ký tự ẩn
+  n := regexp_replace(coalesce(p_ten, ''), '[\s\u00a0]+', ' ', 'g');
+  n := trim(regexp_replace(n, '[\u0001-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]', '', 'g'));
+  if char_length(n) < 2 or char_length(n) > 50 or n !~ '[^0-9[:space:][:punct:]]' then
+    raise exception 'Họ tên cần từ 2 đến 50 ký tự và có chữ cái.';
+  end if;
+  update public.profiles set full_name = n, name_set = true where id = auth.uid() and not name_set;
+  if not found then raise exception 'Bạn đã nhập họ tên rồi. Hãy tải lại trang.'; end if;
+  update private.join_requests set full_name = n where email_key = k;
+  return n;
 end $$;
 
 -- Quản trị viên: xem, cấp và thu hồi quyền giáo viên
@@ -527,11 +550,11 @@ begin
   if not found then raise exception 'Bạn không có quyền chấm bài này'; end if;
 end $$;
 
-revoke all on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
+revoke all on function public.vao_he_thong(), public.dat_ten(text), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
   public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
   public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) from public, anon;
-grant execute on function public.vao_he_thong(), public.cham_bai(uuid, numeric, text, boolean),
+grant execute on function public.vao_he_thong(), public.dat_ten(text), public.cham_bai(uuid, numeric, text, boolean),
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
   public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
   public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) to authenticated;

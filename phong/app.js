@@ -28,7 +28,10 @@ function randCode() {
 function lobbyMsg(t) { $('lobbyMsg').textContent = t || ''; }
 function setLobbyBusy(b) {
   $('createBtn').disabled = $('joinBtn').disabled = b;
-  if (!b && $('lobby').classList.contains('auto')) { $('lobby').classList.remove('auto'); setInviteMode(false); }   // tự tạo không được → hiện lại nút Tạo phòng
+  if (!b && $('lobby').classList.contains('auto')) {      // tự vào không được → hiện lại nút để thử tiếp, cuộn tới lời nhắc
+    $('lobby').classList.remove('auto'); setInviteMode(PAGE === 'student');
+    setTimeout(() => $('lobbyMsg').scrollIntoView({ block: 'end' }));
+  }
 }
 // Trang nhóm lớp đã mở phòng này (cùng một tab), kèm #nhóm/tab để quay về đúng chỗ
 function veNhomLop() { location.href = '../' + (sessionStorage.getItem('lophoc-ve') || ''); }
@@ -365,8 +368,8 @@ $('nameInput').addEventListener('keydown', e => {
   if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
 });
 /* ---------- Phòng họp: chỉ mở từ trang nhóm lớp (link duy nhất .../hoc-online/) ----------
-   Giáo viên: phong/?chu-tri&ngay&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/#MÃPHÒNG
-   "ngay" = tạo phòng luôn, dùng một lần rồi bỏ khỏi địa chỉ để F5 hay nút Back không tạo thêm phòng.
+   Giáo viên: phong/?chu-tri&ngay&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/?ngay#MÃPHÒNG
+   "ngay" = tạo/vào phòng luôn, dùng một lần rồi bỏ khỏi địa chỉ để F5 hay nút Back không tự tạo phòng, tự bật camera.
    Chưa đăng nhập, hoặc mở phòng mà không thuộc nhóm nào → đưa về trang chính.              */
 const PAGE = new URLSearchParams(location.search).has('chu-tri') ? 'host' : 'student';
 const daDangNhap = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
@@ -385,7 +388,7 @@ function setInviteMode(on) {
   }
   $('lobbyTitle').textContent = 'Vào lớp học';
   $('lobbySub').textContent = on
-    ? 'Bạn được mời vào phòng ' + $('codeInput').value + '. Nhập họ và tên để chủ phòng biết bạn là ai.'
+    ? 'Bạn được mời vào phòng ' + $('codeInput').value + '. Kiểm tra họ tên rồi bấm Vào phòng.'
     : 'Nhập họ tên và mã phòng 6 ký tự do người chủ trì gửi.';
   $('joinBtn').classList.add('primary');
 }
@@ -416,13 +419,14 @@ if (!navigator.mediaDevices || !window.RTCPeerConnection) {
 } else if (typeof Peer === 'undefined') {
   lobbyMsg('Không tải được thư viện kết nối (PeerJS). Kiểm tra Internet rồi tải lại trang.');
   setLobbyBusy(true);
-} else if (PAGE === 'host' && daDangNhap && new URLSearchParams(location.search).has('ngay')) {
-  history.replaceState(null, '', location.href.replace('&ngay', ''));
-  if (validName(cleanName($('hostNameInput').value))) {
+} else if (daDangNhap && new URLSearchParams(location.search).has('ngay')) {
+  const chu = PAGE === 'host';
+  history.replaceState(null, '', location.href.replace(/[?&]ngay(?=[&#]|$)/, ''));
+  if (validName(cleanName($(chu ? 'hostNameInput' : 'nameInput').value)) && (chu || /^[A-Z0-9]{6}$/.test(hashCode))) {
     $('lobby').classList.add('auto');
-    $('lobbyTitle').textContent = 'Đang mở phòng họp…';
-    $('lobbySub').textContent = 'Nếu trình duyệt hỏi, hãy cho phép dùng camera và micro.';
-    setTimeout(startHost);                                // chờ nạp xong phần còn lại của file
+    $('lobbyTitle').textContent = chu ? 'Đang mở phòng họp…' : 'Đang vào phòng họp…';
+    $('lobbySub').textContent = 'Nếu trình duyệt hỏi, hãy cho phép dùng camera' + (chu ? ' và micro.' : ' (bắt buộc) và micro.');
+    setTimeout(chu ? startHost : startStudent);           // chờ nạp xong phần còn lại của file
   }
 }
 $('veLop').onclick = $('endBack').onclick = e => { e.preventDefault(); veNhomLop(); };
