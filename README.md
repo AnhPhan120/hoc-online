@@ -79,12 +79,14 @@ Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập 
 
 **Trong phòng họp**
 
-Ai đang nói thì khung của người đó sáng viền xanh lá.
+Ai đang nói thì khung của người đó sáng viền xanh lá. Có tin nhắn mới thì máy kêu một tiếng ngắn.
+
+Trong giờ học, em nào rời tab phòng họp quá 1 giây thì máy bạn kêu và hiện tên em đó. Em quay lại thì hiện đã đi bao lâu, tổng số lần xem ở tab **Người tham gia**. Báo này chỉ gửi cho máy bạn. Nếu bạn chia sẻ **Toàn màn hình** mà mở phòng họp ra thì cả lớp cũng nhìn thấy, nên hãy chia sẻ **Thẻ (Tab)**.
 
 | Muốn làm | Cách làm |
 |---|---|
 | Chia sẻ màn hình kèm tiếng | Bấm **Chia sẻ màn hình**, chọn **Thẻ (Tab)** hoặc **Toàn màn hình**, bật **Chia sẻ âm thanh** |
-| Tắt mic một người | Bấm nút mic trên ô camera của người đó, hoặc trong tab **Người tham gia** |
+| Tắt hoặc bật mic một người | Bấm **Tắt mic** hoặc **Bật mic** trên ô camera của người đó, hoặc trong tab **Người tham gia**. Khi bạn bật mic, máy em đó hiện thông báo và em tự tắt lại được |
 | Tắt mic tất cả | Bấm **Tắt mic cả lớp** |
 | Mời một người ra | Vào tab **Người tham gia**, bấm nút mời ra cạnh tên |
 | Không cho học sinh nhắn tin | Ở khung **Trò chuyện**, bấm **Khóa chat** |
@@ -150,7 +152,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 2. Nhập **mã lớp học** giáo viên gửi rồi bấm **Xin vào lớp**.
 3. Chờ giáo viên đồng ý, lớp sẽ tự hiện ở cột trái. Muốn vào thêm lớp khác thì bấm **+ Vào lớp**.
 4. Khi có cuộc họp, bấm **Tham gia** ở tab **Cuộc họp** là vào phòng luôn. Lần đầu, hãy cho phép dùng camera và micro khi trình duyệt hỏi.
-5. Giữ camera bật trong suốt buổi học. Nếu tắt, bài giảng bị che và tắt tiếng cho tới khi bạn bấm **Bật lại camera**.
+5. Trong giờ học, bấm **Tắt camera** hoặc **Bật camera** lúc nào cũng được. Tắt camera vẫn xem và nghe bài giảng bình thường.
 
 **Nộp bài**
 1. Vào tab **Bài tập**, bấm vào bài cần làm.
@@ -159,7 +161,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 4. Chấm xong, điểm và nhận xét hiện ngay trong bài đó. Chỉ bạn và giáo viên xem được bài của bạn.
 
 **Làm bài kiểm tra**
-1. Vào phòng họp như bình thường. Khi đề mở, nhập mã 6 số giáo viên cấp rồi bấm **Làm bài**.
+1. Vào phòng họp như bình thường. Khi đề mở, camera tự bật và không tắt được cho tới khi nộp bài. Nếu trình duyệt chặn camera, đề bị che tới khi bạn cho phép và bấm **Bật camera**. Nhập mã 6 số giáo viên cấp rồi bấm **Làm bài**.
 2. Đề có nhiều phần thì mỗi phần là một tab ở phía trên. Trả lời từng câu, bài tự lưu. Câu chưa chắc thì bấm **Xem lại sau**, ô số của câu đó có chấm cam.
 3. Phần nghe: đeo tai nghe rồi bấm **Nghe**. Số lượt còn lại hiện ngay cạnh nút. Bấm **Tạm dừng** rồi **Nghe tiếp** không mất thêm lượt.
 4. Làm xong, ở câu hoặc phần cuối bấm **Nộp bài**. Hết giờ mà chưa bấm thì bài tự nộp.

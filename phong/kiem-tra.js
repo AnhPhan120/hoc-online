@@ -103,7 +103,7 @@ const KT = (() => {
     G.ma = null; const chay = G.chay; await layMa(); if (G.chay !== chay) return;
     broadcast(tinMo()); broadcast({ type: 'mute' });
     $('hChatInput').placeholder = 'Nhắn cho cả lớp, ai cũng thấy…';
-    clearInterval(G.nhip); G.nhip = setInterval(nhip, 500); G.bangLuc = 0; nhip(); vePane(); veTatCaO();
+    clearInterval(G.nhip); G.nhip = setInterval(nhip, 500); G.bangLuc = 0; nhip(); vePane(); for (const p of H.participants.values()) renderTile(p);
   }
   const tinMo = () => ({ type: 'kt', v: 'mo', id: G.chay.id, lop: G.lop, ten: G.chay.ten, so: G.chay.cau.length, gs: G.chay.gs, ma: !!G.coMa, con: conLai() });
   const henChu = e => { const t = new Date(e.mo_luc), so2 = n => String(n).padStart(2, '0'); return `${so2(t.getHours())}:${so2(t.getMinutes())} ${so2(t.getDate())}/${so2(t.getMonth() + 1)}`; };
@@ -143,7 +143,7 @@ const KT = (() => {
   const cua = ticket => G.bang.find(x => x.ticket === ticket);
 
   /* ----- Cảnh báo: máy học sinh chỉ gửi mã, chữ hiển thị do máy giáo viên viết ----- */
-  const phutGiay = n => n < 60 ? `${n} giây` : `${Math.floor(n / 60)} phút ${n % 60} giây`, daDi = c => phutGiay(Math.max(0, Math.round((Date.now() - c.di) / 1000)));
+  const daDi = c => phutGiay(Math.max(0, Math.round((Date.now() - c.di) / 1000)));
   const VIEC = {
     tab: c => c.dang ? 'Vừa rời tab làm bài, chưa quay lại' : `Rời tab làm bài ${c.lan > 1 ? c.lan + ' lần, tổng ' : ''}${phutGiay(c.giay)}`,
     cuaso: c => c.dang ? 'Vừa bấm sang cửa sổ khác, chưa quay lại' : `Bấm sang cửa sổ khác ${c.lan > 1 ? c.lan + ' lần, tổng ' : ''}${phutGiay(c.giay)}`,
@@ -162,7 +162,7 @@ const KT = (() => {
     if (m.giay) c.giay = m.giay;
     if (m.dang) c.di = Date.now();
     if (m.dang || $('ktPane').classList.contains('hidden') || chatPanelHidden()) toast(`${tenCua(c.ai)}: ${chuCanh(c)}`, 5000);
-    vePane(); veTatCaO(); return c;
+    keu('canh'); vePane(); veTatCaO(); return c;
   }
   const tenCua = ai => { const d = G.bang.find(x => x.student_id === ai); if (d) return d.full_name; for (const x of G.nguoi.values()) if (x.ticket === ai) return x.ten; return 'Học sinh'; };
   // Khóa của học sinh: mã tài khoản khi đã biết, chưa biết thì tạm dùng mã phiếu
@@ -246,7 +246,7 @@ const KT = (() => {
       const con = G.canh.filter(c => !c.toc); G.canh = [];
       G.bang = await rpc('kt_bang', { p_exam: e.id }).catch(() => G.bang);
       for (const c of con.reverse()) await Promise.resolve().then(() => rpc('kt_ghi_nhan', { p_exam: e.id, p_student: idThat(c), p_viec: chuGhi(c), p_da_xem: false })).catch(x => console.warn(x));
-      clearInterval(G.nhip); G.chay = null; G.xong = { id: e.id, ten: e.ten }; veGio(null); veTatCaO();
+      clearInterval(G.nhip); G.chay = null; G.xong = { id: e.id, ten: e.ten }; veGio(null); for (const p of H.participants.values()) renderTile(p);
       $('hChatInput').placeholder = 'Nhắn cho cả lớp…'; toast('Đã thu bài.');
       await taiDe().catch(() => {});
     })().catch(err => { console.warn(err); toast('Chưa thu được bài: ' + loi(err), 6000); throw err; }).finally(() => { G.dangThu = null; vePane(); }));
@@ -267,6 +267,20 @@ const KT = (() => {
     $('selfBox').classList.toggle('kt-minh', on); $('selfView').play().catch(() => {}); if (!on) $('remoteVideo').play().catch(() => {});
     if (on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
+  // Đang kiểm tra mà camera tắt: tự bật lại, không được thì che đề tới khi bật được. Đồng hồ vẫn chạy, chữ đã gõ còn nguyên.
+  // Chờ 1,5 giây mới che, để camera chập chờn một nhịp không làm mất đề
+  function khoaCam() {
+    const tot = camIsOk(), khung = $('ktLam'), can = !!T.mo && !T.xong; T.camTat = tot ? 0 : T.camTat || Date.now();
+    if (tot) T.thuCam = false;
+    else if (can && !T.thuCam && S.camTrack && S.camTrack.readyState === 'ended') { T.thuCam = true; batCam(true); }      // tự bật một lần, không được thì hiện nút
+    const chan = can && !tot && (T.chan || Date.now() - T.camTat > 1500);
+    if (chan && !T.chan) tatNghe();
+    if (chan !== T.chan) { tinhXem(); T.chan = chan; }
+    khung.classList.toggle('chan-cam', chan);
+    if (!chan) $('ktCam')?.remove();
+    else if (!$('ktCam')) khung.append(h('div', { class: 'kt-giua', id: 'ktCam', role: 'alert' }, h('div', { class: 'card' }, h('h2', {}, 'Bật camera để làm bài'),
+      h('p', { class: 'sub' }, T.dang ? 'Bài đã làm vẫn còn. Đồng hồ vẫn chạy.' : 'Khi kiểm tra, camera cần bật suốt giờ làm bài.'), h('button', { class: 'btn primary block', onclick: bam(() => batCam()) }, 'Bật camera'))));
+  }
   const datChat = () => veKhoaChat();
   async function noi() {
     if (T.sb) return T.sb;
@@ -279,10 +293,10 @@ const KT = (() => {
     const con = Number(d.con);
     if (d.v === 'mo') {
       if (T.mo && T.mo.id === d.id) return;
-      Object.assign(T, { mo: { id: String(d.id), lop: String(d.lop), ten: String(d.ten || ''), so: Number(d.so) || 0, gs: !!d.gs, ma: !!d.ma, daVao: false }, dang: false, xong: false, het: Date.now() + con, lech: 0, nhac: 0, hoiLuc: 0 });
+      Object.assign(T, { mo: { id: String(d.id), lop: String(d.lop), ten: String(d.ten || ''), so: Number(d.so) || 0, gs: !!d.gs, ma: !!d.ma, daVao: false }, dang: false, xong: false, het: Date.now() + con, lech: 0, nhac: 0, hoiLuc: 0, camTat: 0, thuCam: false });
       T.cho.clear(); T.dau.clear(); T.cau = [];
       clearInterval(T.nhip); T.nhip = setInterval(nhipT, 500);
-      hienKhung(true); veChao(); datChat(); toggleBgPanel(false);
+      hienKhung(true); veChao(); applyCamGate(); datChat(); toggleBgPanel(false);
       if (matchMedia('(max-width:800px)').matches && !sChatHidden()) $('sChatToggle').click();
       renderChatMsg('sChatLog', { role: 'system', text: 'Đang kiểm tra: chỉ giáo viên nhắn được. Cần hỏi thì bạn bật mic.' });
       const mo = T.mo;                                                     // em vào lại giữa giờ thì không cần nhập mã lần nữa
@@ -300,7 +314,7 @@ const KT = (() => {
     $('ktLam').replaceChildren(h('div', { class: 'kt-giua' }, h('div', { class: 'card', id: 'ktChao' }, h('h2', {}, T.mo.ten), h('p', { class: 'sub' }, `${T.mo.so} câu, còn `, h('b', { id: 'ktChaoGio' }, demNguoc(conT())), '. Đồng hồ đang chạy.'),
       T.mo.gs && h('p', { class: 'kt-dong', id: 'ktBaoGS' }, 'Bài kiểm tra này có giám sát qua camera.'), o && h('label', { class: 'kt-nhapma' }, h('b', {}, 'Mã mở đề'), h('span', { class: 'kt-mo' }, 'Giáo viên cấp mã, mỗi mã dùng được 2 phút.'), o),
       loiChu && h('p', { class: 'kt-loi', role: 'alert' }, loiChu), vao)));
-    (o || vao).focus();
+    khoaCam(); (o || vao).focus();
   }
   async function vaoLam() {
     try {
@@ -325,16 +339,15 @@ const KT = (() => {
   }
   function tinhXem() {                                                    // số giây từng câu hiện trên màn hình, chỉ tính lúc tab hiện
     const dang = T.tab ? T.tab[T.t].cau : [T.cau[T.o]], t = Date.now(); if (!T.dang || !dang[0]) return;
-    if (!document.hidden) for (const c of dang) T.xem[c.id] = (T.xem[c.id] || 0) + Math.min(5000, t - T.xemTu);
+    if (!document.hidden && !T.chan) for (const c of dang) T.xem[c.id] = (T.xem[c.id] || 0) + Math.min(5000, t - T.xemTu);
     T.xemTu = t;
   }
   function nhipT() {
     if (!T.mo) return;
-    const con = conT(); veGio(T.xong ? null : con); tinhXem();
+    const con = conT(); veGio(T.xong ? null : con); tinhXem(); khoaCam();
     const o = $('ktChaoGio'); if (o) o.textContent = demNguoc(con);
     if (T.dang) {
       for (const [m, chu] of [[60000, 'Còn 1 phút.'], [300000, 'Còn 5 phút.']]) if (con <= m && con > m - 5000 && T.nhac !== m) { T.nhac = m; toast(chu, 5000); }
-      const bat = $('ktCam'); if (bat) bat.classList.toggle('hidden', camIsOk());
       if (con <= 0) return ketThuc('Hết giờ làm bài');
     }
     if ((T.dang || T.ketNoiMat) && Date.now() - (T.hoiLuc || (T.hoiLuc = Date.now())) > 20000) { T.hoiLuc = Date.now(); hoiGio(); }
@@ -377,6 +390,7 @@ const KT = (() => {
 
   /* ----- Phần nghe: mỗi em nghe trên máy mình, lượt nghe do máy chủ đếm riêng từng em ----- */
   const NGHE = new Map();                                                 // file → khung nghe, giữ nguyên khi đổi tab để tiếng không bị ngắt
+  const dangNghe = () => [...NGHE.values()].some(o => !o.am.paused);
   function tatNghe() { for (const o of NGHE.values()) o.am.pause(); }
   function boNghe() { tatNghe(); for (const o of NGHE.values()) if (o.url) URL.revokeObjectURL(o.url); NGHE.clear(); }
   function theNghe(file, lan) {
@@ -448,13 +462,12 @@ const KT = (() => {
       return h('section', { class: 'kt-khung dai' }, HinhDe.theDan('', doc), h('div', {}, k.nhom.map(g => nhomEl(k.chung ? g : { ...g, dan: '' })))); };
     $('ktLam').replaceChildren(...[
       h('p', { class: 'kt-bao' + (T.ketNoiMat ? '' : ' hidden'), id: 'ktMat', role: 'status' }, 'Mất kết nối với phòng họp. Bài vẫn làm và lưu bình thường.', h('button', { class: 'btn sm', onclick: bam(vaoLai) }, 'Vào lại phòng họp')),
-      h('p', { class: 'kt-bao' + (camIsOk() ? ' hidden' : ''), id: 'ktCam' }, 'Camera đang tắt.', h('button', { class: 'btn sm', onclick: () => $('camRetry').click() }, 'Bật lại camera')),
       theoTab && h('div', { class: 'kt-tab', role: 'tablist', 'aria-label': 'Các phần của đề' }, T.tab.map((t, i) => { const lam = t.cau.filter(co).length; return h('button', { role: 'tab', 'data-tabkt': i, class: (i === T.t ? 'nay' : '') + (lam === t.cau.length ? ' du' : ''), 'aria-selected': String(i === T.t), title: tenTab(t, i), onclick: sang(i) }, h('span', {}, tenTab(t, i)), h('small', {}, `${lam}/${t.cau.length}`)); })),
       h('div', { class: 'kt-dau' }, cham, h('span', { class: 'kt-luu', id: 'ktLuu', role: 'status' })),
       h('div', { class: 'kt-than' + (theoTab ? ' theo-tab' : '') }, theoTab ? tab.khung.map(khungEl) : veCau(T.cau[T.o], T.o)),
       h('div', { class: 'kt-cuoi' }, h('button', { class: 'btn', disabled: vt === 0, onclick: sang(vt - 1) }, theoTab ? 'Phần trước' : 'Câu trước'),
         vt < n - 1 ? h('button', { class: 'btn primary', id: 'ktSau', onclick: sang(vt + 1) }, theoTab ? 'Phần sau' : 'Câu sau') : h('button', { class: 'btn primary', id: 'ktNop', onclick: hoiNop }, 'Nộp bài'))].filter(Boolean));
-    $('ktLam').querySelector('.kt-tab .nay')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); veLuu();
+    $('ktLam').querySelector('.kt-tab .nay')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); veLuu(); khoaCam();
   }
   function hoiNop() {
     const ke = f => T.cau.map((q, i) => f(q) ? i + 1 : 0).filter(Boolean).join(', '), trong = ke(q => !co(q)), lai = ke(q => T.dau.has(q.id));
@@ -480,13 +493,13 @@ const KT = (() => {
     if (T.ketNoiMat) return studentEnded(tieuDe + '. Điểm hiện ở tab Kiểm tra của lớp khi giáo viên công bố.');
     $('ktLam').replaceChildren(h('div', { class: 'kt-giua' }, h('div', { class: 'card', id: 'ktXongHS' }, h('h2', {}, tieuDe),
       h('p', { class: 'sub' }, (T.cau.length ? `Bạn trả lời ${daLam()}/${T.cau.length} câu` + (luc ? `, nộp lúc ${gio(luc)}. ` : '. ') : '') + 'Điểm hiện ở tab Kiểm tra của lớp khi giáo viên công bố.'),
-      h('button', { class: 'btn primary block', id: 'ktVeLop', onclick: () => hienKhung(false) }, 'Về màn hình lớp học'))));
+      h('button', { class: 'btn primary block', id: 'ktVeLop', onclick: () => hienKhung(false) }, 'Về màn hình lớp học')))); applyCamGate();
   }
   function dongDe() {                                                     // cả lớp đã xong: chat trở lại bình thường
     if (!T.mo) return;
     clearInterval(T.nhip); veGio(null);
     if (!T.xong) { hienKhung(false); toast('Bài kiểm tra đã kết thúc.'); }
-    T.mo = null; T.xong = false; datChat();
+    T.mo = null; T.xong = false; datChat(); applyCamGate();
     if (T.ketNoiMat) studentEnded(T.ketNoiMat);
   }
   async function vaoLai() {
@@ -589,5 +602,5 @@ const KT = (() => {
   $('hKt').onclick = () => { if (H.sideTab === 'kt' && !chatPanelHidden()) return $('hChatToggle').click(); moTab(); };
   $('tabKt').onclick = () => setSideTab('kt');
   window.addEventListener('focus', () => { if (state.role === 'host' && G.sb && !G.chay) mayMoi(); });
-  return { hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, hoi, luuHet, thoi, G, T, GS };
+  return { hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, canCam: p => p ? !!G.chay && !G.nguoi.get(p.id)?.nop : !!T.mo && !T.xong, khoaCam, dangNghe, hoi, luuHet, thoi, G, T, GS };
 })();

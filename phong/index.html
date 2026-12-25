@@ -226,6 +226,8 @@
   .tile-actions button{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;font-size:12px;border-radius:8px;
     background:rgba(10,14,22,.8);backdrop-filter:blur(6px);border:1px solid var(--line2)}
   .tile-actions button:hover{background:var(--danger)}
+  .tile-actions button[data-a=mute]:not(.live):hover{background:var(--accent)}
+  .tile-tab{position:absolute;left:8px;top:8px;z-index:2;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600;background:#ff9d2e;color:#241500}
   .tile-actions svg{width:13px;height:13px}
   .host-badge{position:absolute;top:8px;left:8px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;
     background:linear-gradient(135deg,var(--accent),var(--accent2));z-index:1}
@@ -243,6 +245,9 @@
   .self{position:absolute;right:14px;bottom:14px;width:210px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;z-index:3;
     box-shadow:0 0 0 1px var(--line2),var(--shadow);background:#111}
   .self.bad{box-shadow:0 0 0 2px var(--danger),var(--shadow)}
+  .self-off{position:absolute;inset:0;display:none;place-items:center;background:var(--surface);color:var(--muted)}
+  .self.tatcam .self-off{display:grid}
+  .self-off svg{width:26px;height:26px}
   .self video{width:100%;height:100%;object-fit:cover;display:block}
   .self span{position:absolute;left:8px;bottom:6px;font-size:11.5px;font-weight:600;background:rgba(10,14,22,.7);padding:2px 8px;border-radius:999px}
   .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
@@ -350,7 +355,7 @@
     .features{display:none}
   }
 </style>
-<link rel="stylesheet" href="kiem-tra.css?v=c1c857fb">
+<link rel="stylesheet" href="kiem-tra.css?v=8375d830">
 </head>
 <body>
 
@@ -363,7 +368,7 @@
       Hình ảnh và âm thanh truyền thẳng giữa các máy.</p>
     <div class="features">
       <div class="feat"><div class="fi"><i data-icon="screen"></i></div><div><b>Chia sẻ màn hình</b><span>Kèm âm thanh web và video đang phát</span></div></div>
-      <div class="feat"><div class="fi"><i data-icon="cam"></i></div><div><b>Bắt buộc camera</b><span>Học viên phải bật camera mới xem được</span></div></div>
+      <div class="feat"><div class="fi"><i data-icon="cam"></i></div><div><b>Bật camera khi kiểm tra</b><span>Trong giờ học, học viên tắt camera được</span></div></div>
       <div class="feat"><div class="fi"><i data-icon="chat"></i></div><div><b>Trò chuyện</b><span>Chat cả lớp, chủ phòng có thể khóa chat</span></div></div>
       <div class="feat"><div class="fi"><i data-icon="shield"></i></div><div><b>Quyền chủ phòng</b><span>Tắt mic, mời ra, kết thúc buổi học</span></div></div>
     </div>
@@ -394,7 +399,7 @@
           <button id="joinBtn" class="btn">Vào phòng</button>
         </div>
       </div>
-      <p class="note"><i data-icon="cam"></i>Học viên bắt buộc nhập tên và bật camera để vào phòng.</p>
+      <p class="note"><i data-icon="cam"></i>Học viên cần nhập tên và cho phép dùng camera để vào phòng.</p>
       <p class="invite-only switch student-only"><a href="#" id="notInvite">Nhập mã phòng khác</a></p>
       <p class="switch"><a id="veLop" href="../">← Về nhóm lớp</a></p>
       <p id="lobbyMsg" class="msg"></p>
@@ -491,15 +496,7 @@
       <div id="waitOverlay" class="overlay">
         <div><div class="spinner"></div><p id="waitText">Đang nhận hình ảnh từ chủ phòng…</p></div>
       </div>
-      <div id="camBlock" class="overlay hidden">
-        <div>
-          <div class="big-ic"><i data-icon="camOff"></i></div>
-          <h2>Camera của bạn đang tắt</h2>
-          <p>Bạn bắt buộc phải bật camera để tiếp tục xem và nghe bài giảng.</p>
-          <button id="camRetry" class="btn primary"><i data-icon="cam"></i>Bật lại camera</button>
-        </div>
-      </div>
-      <div class="self" id="selfBox"><video id="selfView" autoplay muted playsinline></video><span>Bạn</span></div>
+      <div class="self" id="selfBox"><video id="selfView" autoplay muted playsinline></video><div class="self-off"><i data-icon="camOff"></i></div><span>Bạn</span></div>
     </div>
     <aside class="side" id="sSide">
       <div class="side-tabs">
@@ -521,6 +518,7 @@
   </main>
   <footer class="controls">
     <button id="sMic" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
+    <button id="sCam" class="ctl"><span class="ic"></span><span class="lbl"></span></button>
     <button id="sBg" class="ctl" title="Chọn phông nền camera"><span class="ic"><i data-icon="bg"></i></span><span class="lbl">Phông nền</span></button>
     <button id="sChatToggle" class="ctl on" title="Ẩn / hiện khung chat"><span class="ic"><i data-icon="chat"></i><span id="sUnread" class="badge hidden">0</span></span><span class="lbl">Ẩn chat</span></button>
     <button id="sFull" class="ctl"><span class="ic"><i data-icon="full"></i></span><span class="lbl">Toàn màn hình</span></button>
@@ -573,7 +571,7 @@
 <script src="../lop/cong-thuc.js?v=32a6fd75"></script>
 <script src="../lop/hinh-de.js?v=e3478169"></script>
 <script src="../lop/toc-do.js?v=b4473343"></script>
-<script src="app.js?v=adf19e3a"></script>
-<script src="kiem-tra.js?v=4f61fc34"></script>
+<script src="app.js?v=b875b1f9"></script>
+<script src="kiem-tra.js?v=31524ea5"></script>
 </body>
 </html>

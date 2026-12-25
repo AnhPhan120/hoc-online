@@ -19,6 +19,24 @@ function toast(msg, ms = 3500) {
   $('toast').appendChild(d);
   setTimeout(() => d.remove(), ms);
 }
+// Tiếng báo ngắn, chỉ phát ra loa máy này: không đi vào phòng họp hay bản ghi hình
+const TIENG = { chat: [660, 880], canh: [880, 660, 880] }, KEU = { ctx: null, luc: {}, dem: { chat: 0, canh: 0 } };
+function keu(loai) {
+  if (Date.now() - (KEU.luc[loai] || 0) < 1500) return;                       // dồn dập thì kêu một lần
+  if (state.role === 'host' && H.screenSource && H.manVong) return;          // đang thu cả tiếng của máy: kêu thì cả lớp nghe thấy
+  if (state.role === 'student' && KT.dangNghe()) return;                      // đang nghe phần nghe
+  KEU.luc[loai] = Date.now(); KEU.dem[loai]++;
+  try {
+    const c = state.role === 'host' ? H.audioCtx : KEU.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (c.state === 'suspended') c.resume().catch(() => {});
+    TIENG[loai].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .02 + i * .13;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .015); g.gain.exponentialRampToValueAtTime(.0008, t + .22);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + .24);
+    });
+  } catch (e) { console.warn('Không phát được tiếng báo:', e); }
+}
 function randCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
@@ -226,8 +244,14 @@ FX.veGuong = function (nen) {
 };
 
 // Đổi nguồn camera (VD: học viên bật lại camera) – luồng gửi đi giữ nguyên
+// Tắt camera: dừng vẽ và phủ đen, để máy người khác không giữ lại hình cuối
+FX.phuDen = function (lan = 0) {
+  if (!lan) { FX.phuGen = ++FX.gen; FX.paused = true; } else if (FX.gen !== FX.phuGen) return;
+  for (const [c, x] of [[FX.ctx, FX.canvas], [FX.gCtx, FX.gCanvas]]) { c.fillStyle = '#000'; c.fillRect(0, 0, x.width, x.height); }
+  if (lan < 15) setTimeout(() => FX.phuDen(lan + 1), 100);       // vẽ thêm vài khung: gửi đúng một khung thì máy bên kia có khi không nhận được
+};
 FX.setRaw = function (raw) {
-  FX.raw = raw;
+  FX.raw = raw; FX.paused = false;
   const g = ++FX.gen;
   if (window.MediaStreamTrackProcessor) {
     // Chrome/Edge: đọc thẳng từng khung hình camera – vẫn chạy khi tab bị ẩn lúc đang share
@@ -865,7 +889,12 @@ function hostOnConn(conn) {
   });
   conn.on('data', d => {
     if (!d || typeof d !== 'object') return;
-    if (d.type === 'status') { p.mic = !!d.mic; p.cam = !!d.cam; renderTile(p); broadcastRoster(); KT.hostCam(p); }
+    if (d.type === 'status') {
+      p.mic = !!d.mic; p.cam = !!d.cam; p.coMic = d.coMic !== false;
+      if (p.mic && p.choMic) { p.choMic = 0; toast('Đã bật mic ' + p.name); }
+      renderTile(p); broadcastRoster(); KT.hostCam(p);
+    }
+    else if (d.type === 'tab') hostRoiTab(p, d);
     else if (d.type === 'kt') KT.hostNhan(p, d);
     else if (d.type === 'avatar') {                                 // mỗi người chỉ gửi ảnh một lần lúc vào phòng
       const anh = p.anh || !p.named ? null : gopAnh(p.manh ||= new Map(), '', d); if (!anh) return;
@@ -1059,12 +1088,13 @@ function renderTile(p) {
       <video autoplay playsinline></video>
       <div class="avatar"><i></i></div>
       <div class="tile-warn">${icon('alert')}<span class="wtext"></span></div>
+      <span class="tile-tab hidden">Đang rời tab</span>
       <div class="tile-info"><span class="tmicw"></span><span class="tname"></span></div>
       <div class="tile-actions">
-        <button data-a="mute" title="Tắt mic học viên này">${icon('micOff')}Tắt mic</button>
+        <button data-a="mute" ></button>
         <button data-a="kick" title="Mời ra khỏi phòng">${icon('leave')}Mời ra</button>
       </div>`;
-    el.querySelector('[data-a=mute]').onclick = () => muteOne(p);
+    el.querySelector('[data-a=mute]').onclick = () => doiMic(p);
     el.querySelector('[data-a=kick]').onclick = () => kickOne(p);
     $('tiles').appendChild(el);
     p.tile = el;
@@ -1077,19 +1107,26 @@ function renderTile(p) {
   p.tile.querySelector('.tmicw').innerHTML = micBadge(p.mic);
   const mb = p.tile.querySelector('[data-a=mute]');
   mb.classList.toggle('live', !!p.mic);            // đang bật mic → nút tắt mic luôn hiện sẵn
-  mb.disabled = !p.mic;
-  const warn = p.stream && (!p.cam || !p.remoteCamOk) ? 'Camera đã tắt' : '';
+  mb.innerHTML = nutMic(p); mb.title = (p.mic ? 'Tắt mic ' : 'Bật mic ') + p.name; mb.disabled = !p.mic && !p.coMic;
+  // Trong giờ học tắt camera là bình thường: hiện ảnh đại diện. Chỉ báo đỏ khi em đó đang kiểm tra
+  const tat = !!p.stream && (!p.cam || !p.remoteCamOk), warn = tat && KT.canCam(p) ? 'Camera đã tắt' : '';
   p.tile.querySelector('.wtext').textContent = warn;
   p.tile.classList.toggle('bad', !!warn);
-  p.tile.classList.toggle('nocam', !p.stream);     // đang kết nối → hiện ảnh đại diện
+  p.tile.classList.toggle('nocam', !p.stream || (tat && !warn));     // đang kết nối hoặc tắt camera → hiện ảnh đại diện
+  p.tile.querySelector('.tile-tab').classList.toggle('hidden', !p.roiTab?.dang);
   KT.veO(p);
   updateCount();
   renderPeople();
 }
 
 /* ---------- Chủ phòng: tắt mic / mời ra từng người ---------- */
-function muteOne(p) {
-  if (!p.mic) { toast(p.name + ' đang tắt mic rồi.'); return; }
+const nutMic = p => p.mic ? icon('micOff') + 'Tắt mic' : p.coMic === false ? icon('micOff') + 'Không có mic' : icon('mic') + 'Bật mic';
+function doiMic(p) {
+  if (!p.mic) {                                    // nhờ máy em đó bật mic; em đó thấy thông báo và tự tắt lại được
+    sendTo(p, { type: 'unmute' }); const luot = p.choMic = Date.now();
+    setTimeout(() => { if (p.choMic === luot && H.participants.has(p.id)) { p.choMic = 0; toast('Chưa bật được mic của ' + p.name + '.'); } }, 3000);
+    return;
+  }
   sendTo(p, { type: 'mute' });
   p.mic = false; renderTile(p); broadcastRoster();   // cập nhật ngay, học viên sẽ xác nhận lại
   toast('Đã tắt mic ' + p.name);
@@ -1098,6 +1135,19 @@ function kickOne(p) {
   if (!confirm('Mời ' + p.name + ' ra khỏi phòng?')) return;
   sendTo(p, { type: 'kick' });
   setTimeout(() => removeP(p.id), 300);
+}
+
+/* ---------- Học sinh rời tab trong giờ học: chỉ máy chủ phòng biết, không đưa vào chat hay danh sách gửi cho lớp ---------- */
+const phutGiay = n => n < 60 ? `${n} giây` : `${Math.floor(n / 60)} phút ${n % 60} giây`;
+function hostRoiTab(p, d) {
+  const t = p.roiTab ||= { dang: false, lan: 0, tong: 0 };
+  if (d.di) { if (t.dang) return; t.dang = true; t.lan++; toast(p.name + ' vừa rời tab', 5000); keu('canh'); }
+  else {
+    if (!t.dang) return;
+    const n = Math.max(1, Math.min(86400, Math.round(Number(d.n)) || 1)); t.dang = false; t.tong += n;
+    toast(p.name + ' đã quay lại sau ' + phutGiay(n), 5000);
+  }
+  renderTile(p);
 }
 
 /* ---------- Tab "Người tham gia" ---------- */
@@ -1135,14 +1185,14 @@ function renderPeople() {
     const camBad = !!p.stream && (!p.cam || !p.remoteCamOk);
     const st = document.createElement('small');
     st.textContent = (p.mic ? 'Đang bật mic' : 'Mic tắt') + ' · ' + (!p.stream ? 'Đang kết nối' : camBad ? 'Camera tắt' : 'Camera bật');
-    if (camBad) st.classList.add('warn');
+    if (camBad && KT.canCam(p)) st.classList.add('warn');
     info.append(nm, st);
+    if (p.roiTab) info.append(Object.assign(document.createElement('small'), { className: 'warn', textContent: p.roiTab.dang ? 'Đang rời tab' : `Rời tab ${p.roiTab.lan} lần, tổng ${phutGiay(p.roiTab.tong)}` }));
     const mute = document.createElement('button');
     mute.className = 'btn sm pmute' + (p.mic ? ' off' : '');
-    mute.innerHTML = icon(p.mic ? 'micOff' : 'micOff') + (p.mic ? 'Tắt mic' : 'Đã tắt');
-    mute.disabled = !p.mic;
-    mute.title = p.mic ? 'Tắt mic ' + p.name : p.name + ' đang tắt mic';
-    mute.onclick = () => muteOne(p);
+    mute.innerHTML = nutMic(p); mute.disabled = !p.mic && !p.coMic;
+    mute.title = (p.mic ? 'Tắt mic ' : 'Bật mic ') + p.name;
+    mute.onclick = () => doiMic(p);
     const kick = document.createElement('button');
     kick.className = 'btn sm pkick'; kick.title = 'Mời ' + p.name + ' ra khỏi phòng';
     kick.innerHTML = icon('leave');
@@ -1449,7 +1499,7 @@ function hostReceiveChat(p, text) {
   if (now - (p.lastChat || 0) < CHAT_MIN_GAP_MS) return sendTo(p, { type: 'chatNotice', text: 'Bạn gửi hơi nhanh, chờ một chút nhé.' });
   p.lastChat = now;
   if (KT.dangChay()) return sendTo(p, { type: 'chatNotice', text: 'Đang kiểm tra, chỉ giáo viên nhắn được.' });
-  hostPostChat({ role: 'student', from: p.name, pid: p.id, text });
+  hostPostChat({ role: 'student', from: p.name, pid: p.id, text }); keu('chat');
 }
 function updateChatLockBtn() {
   $('hChatLock').innerHTML = icon(H.chatLocked ? 'lock' : 'unlock') + (H.chatLocked ? 'Đã khóa chat' : 'Khóa chat');
@@ -1499,6 +1549,7 @@ function studentShowChat(m, fromHistory) {
   if (!m || typeof m.text !== 'string') return;
   const selfId = peer && peer.id;
   renderChatMsg('sChatLog', m, selfId);
+  if (!fromHistory && m.pid !== selfId && m.role !== 'system') keu('chat');
   // Đang ẩn chat hoặc đang xem tab "Trong phòng" → đếm tin chưa đọc
   if (!fromHistory && m.pid !== selfId && m.role !== 'system' && (sChatHidden() || S.sideTab !== 'chat')) { S.unread++; updateStuChatBadges(); }
   // Đang xem toàn màn hình thì khung chat bị ẩn → báo bằng thông báo nổi
@@ -1564,7 +1615,7 @@ async function startStudent() {
       return;
     }
   }
-  S.camTrack = s.getVideoTracks()[0];             // camera gốc (dùng để kiểm tra bắt buộc camera)
+  S.camTrack = s.getVideoTracks()[0];             // camera gốc (biết đang bật hay tắt)
   S.sendTrack = FX.init(S.camTrack);              // camera đã qua xử lý phông nền (gửi đi)
   S.micTrack = s.getAudioTracks()[0] || null;
   if (S.micTrack) S.micTrack.enabled = false;     // vào phòng với mic tắt
@@ -1677,6 +1728,12 @@ function studentOnData(d) {
     case 'mute':
       if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
       break;
+    case 'unmute':
+      // đang nghe phần nghe thì không bật, để tiếng bài nghe không lọt vào phòng
+      if (!S.micTrack || S.micTrack.enabled || KT.dangNghe()) { sendStatus(); break; }
+      setMic(true); S.baoMic = true; if (!document.hidden) baoMicBat();
+      renderChatMsg('sChatLog', { role: 'system', text: 'Chủ phòng đã bật mic của bạn lúc ' + new Date().toTimeString().slice(0, 5) + '.' });
+      break;
     case 'kick': studentEnded('Bạn đã được chủ phòng mời ra khỏi phòng.'); break;
     case 'nameRequired': studentEnded('Bạn cần nhập họ và tên hợp lệ để vào phòng.'); break;
     case 'end': matPhong('Chủ phòng đã kết thúc buổi học.'); break;
@@ -1743,7 +1800,7 @@ $('sLeave').onclick = () => KT.dangLam()
   ? KT.hoi('Rời phòng khi đang kiểm tra?', 'Bài đã lưu, vào lại là làm tiếp được. Đồng hồ vẫn chạy.', 'Rời phòng', async () => { await KT.luuHet(); roiPhong(); })
   : roiPhong();
 
-/* ---------- Bắt buộc camera ---------- */
+/* ---------- Camera: trong giờ học tắt được, đang kiểm tra thì phải bật ---------- */
 function hookCamTrack(t) {
   t.addEventListener('ended', applyCamGate);
   t.addEventListener('mute', applyCamGate);
@@ -1755,34 +1812,66 @@ function camIsOk() {
 }
 function applyCamGate() {
   if (state.role !== 'student' || S.ended) return;
-  const ok = camIsOk();
-  $('camBlock').classList.toggle('hidden', ok);
-  const v = $('remoteVideo');
-  v.muted = !ok;                                // không có camera → không nghe
-  v.style.visibility = ok ? 'visible' : 'hidden'; // và không xem
-  $('selfBox').classList.toggle('bad', !ok);
+  const ok = camIsOk(), kt = KT.canCam();
+  $('selfBox').classList.toggle('tatcam', !ok);
+  $('selfBox').classList.toggle('bad', !ok && kt);
+  const kieu = ok + '|' + kt;
+  if (kieu !== S.kieuCam) {
+    S.kieuCam = kieu;
+    setCtl($('sCam'), ok ? 'cam' : 'camOff', ok ? 'Tắt camera' : 'Bật camera', ok ? '' : 'off');
+    $('sCam').classList.toggle('hidden', kt);       // đang kiểm tra: không có nút tắt camera
+  }
+  KT.khoaCam();
   if (ok !== S.camOk) { S.camOk = ok; sendStatus(); }
 }
-$('camRetry').onclick = async () => {
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: CAM_CONSTRAINTS });
-    const t = s.getVideoTracks()[0];
-    const old = S.camTrack;
-    S.camTrack = t; S.capMuc = 2; hookCamTrack(t);
-    FX.setRaw(t);                                 // luồng gửi đi giữ nguyên, chỉ đổi nguồn camera
-    if (old && old !== t) old.stop();
-    applyCamGate();
-    toast('Đã bật lại camera.');
-  } catch (e) {
-    toast('Không bật được camera: ' + (e.message || e.name) + '. Kiểm tra quyền camera của trình duyệt.', 6000);
-  }
-};
+function tatCam() {
+  if (KT.canCam()) return;
+  S.camTrack.stop();                            // tắt hẳn, đèn camera cũng tắt
+  FX.phuDen(); applyCamGate();
+}
+function batCam(tuBat) {
+  return S.dangBatCam || (S.dangBatCam = (async () => {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: CAM_CONSTRAINTS });
+      const t = s.getVideoTracks()[0], old = S.camTrack;
+      if (S.ended) return t.stop();
+      S.camTrack = t; S.capMuc = 2; hookCamTrack(t);
+      FX.setRaw(t);                               // luồng gửi đi giữ nguyên, chỉ đổi nguồn camera
+      if (old && old !== t) old.stop();
+      applyCamGate();
+      if (tuBat) toast('Camera đã tự bật để làm bài kiểm tra.', 5000);
+    } catch (e) {
+      console.warn('Không bật được camera:', e);
+      if (!tuBat) toast('Không bật được camera: ' + (e.message || e.name) + '. Kiểm tra quyền camera của trình duyệt.', 6000);
+    }
+  })().finally(() => { S.dangBatCam = null; }));
+}
+$('sCam').onclick = () => camIsOk() ? tatCam() : batCam();
 
 function sendStatus() {
   try {
-    if (S.conn && S.conn.open) S.conn.send({ type: 'status', mic: !!(S.micTrack && S.micTrack.enabled), cam: S.camOk });
+    if (S.conn && S.conn.open) S.conn.send({ type: 'status', mic: !!(S.micTrack && S.micTrack.enabled), cam: S.camOk, coMic: !!S.micTrack });
   } catch (e) {}
 }
+
+const baoMicBat = () => { if (S.baoMic) { S.baoMic = false; if (S.micTrack.enabled) toast('Chủ phòng đã bật mic của bạn. Mọi người đang nghe thấy bạn.', 7000); } };
+// Rời tab trong giờ học thì báo riêng cho chủ phòng. Lúc có bài kiểm tra thì phần kiểm tra lo.
+// Chờ 1 giây mới báo: đóng trang hoặc lướt qua một nhịp thì không tính
+const ROI = { tu: 0, hen: null, daBao: false };
+const guiTab = m => { try { if (S.conn && S.conn.open) { S.conn.send({ type: 'tab', ...m }); return true; } } catch (e) {} return false; };
+document.addEventListener('visibilitychange', () => {
+  if (state.role !== 'student' || !S.joined || S.ended) return;
+  clearTimeout(ROI.hen);
+  if (document.hidden) {
+    if (KT.moDe()) return;
+    ROI.tu = Date.now(); ROI.hen = setTimeout(() => { ROI.daBao = guiTab({ di: true }); }, 1000);
+    return;
+  }
+  baoMicBat();
+  const n = Math.round((Date.now() - ROI.tu) / 1000), tu = ROI.tu, daBao = ROI.daBao; ROI.tu = 0; ROI.daBao = false;
+  if (!tu || (!daBao && n < 1)) return;
+  if (daBao || guiTab({ di: true })) guiTab({ di: false, n });      // điện thoại dừng trang ngay khi rời thì báo bù lúc quay lại
+});
 
 // Mất phòng họp: đang làm bài kiểm tra thì vẫn cho làm tiếp, còn lại thì kết thúc
 function matPhong(msg) { if (!KT.giuLai(msg)) studentEnded(msg); }

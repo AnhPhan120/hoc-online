@@ -59,6 +59,7 @@
 #ktTuLuan{min-height:210px}
 .kt-cuoi{display:flex;gap:10px;justify-content:space-between;padding:14px 22px;border-top:1px solid var(--line);flex:none}
 .btn.dang{background:rgba(255,157,46,.16);border-color:#ff9d2e;color:#ffc88a}
+.kt-lam.chan-cam>:not(#ktCam){display:none}
 .kt-lam :focus-visible,.kt-pane :focus-visible,.modal :focus-visible{outline:2px solid #ffc94d;outline-offset:2px}
 @media(max-width:800px){
   .kt-dau{padding:12px 14px}
