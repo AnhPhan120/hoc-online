@@ -332,3 +332,12 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .song .cham{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 .song .nhan{position:absolute;top:-18px;padding:3px 8px;border-radius:7px;background:var(--surface3);font-size:12px;white-space:nowrap;pointer-events:none}
 .ghichu{margin-top:8px;font-size:12.5px}
+
+/* Hộp reset database */
+#oReset{gap:14px}
+#oReset .two{flex-basis:220px}
+#oReset .two *,.chonxoa .two *{white-space:normal}
+.chonxoa{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:10px 0;border:1px solid var(--line2);border-radius:11px;cursor:pointer}
+.chonxoa input{margin-top:3px;width:17px;height:17px;flex:none;accent-color:var(--accent)}
+dialog form>.card.don{margin-top:14px}
+.goxn{display:grid;gap:6px;margin-top:14px;font-weight:600}

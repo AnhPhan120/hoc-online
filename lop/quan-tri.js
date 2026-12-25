@@ -196,7 +196,44 @@ async function qtTongQuan() {
     nay ? khoiSong() : null,
     h('p', { class: 'sec' }, nay ? 'Tổng cộng' : 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, oSo('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), oSo('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
       oSo('Nhóm lớp', s.lop, 'của mọi giáo viên'), nay ? null : oSo('Đang họp', s.dang_hop, 'cuộc họp lúc này'), oSo('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? oSo('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
-    h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file))];
+    h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file)),
+    h('p', { class: 'sec' }, 'Reset database'), h('div', { class: 'card row', id: 'oReset' }, h('span', { class: 'two grow' }, h('b', {}, 'Xóa đề để lấy lại chỗ trống'), h('small', {}, 'Tài khoản, ảnh đại diện, nhóm lớp và danh sách học sinh giữ nguyên.')),
+      h('button', { class: 'btn danger', id: 'nutReset', onclick: act(hopReset) }, 'Reset database'))];
+}
+// Xóa file của đề đã xóa, 100 file một lần. Đóng trang giữa chừng thì lần sau mở hộp này dọn nốt
+async function xoaFileReset(bao) {
+  for (let truoc = Infinity; ;) {
+    const { con, ds } = await run(sb.rpc('qt_file_xoa')); if (!con) return;
+    if (con >= truoc) throw new Error('Đề đã xóa xong, còn ' + con + ' file chưa xóa được. Hãy mở lại hộp Reset để dọn nốt.');
+    truoc = con; bao('Đang xóa file, còn ' + con + '…');
+    for (const kho of new Set(ds.map(x => x[0]))) await run(sb.storage.from(kho).remove(ds.filter(x => x[0] === kho).map(x => x[1])));
+  }
+}
+async function hopReset() {
+  const x = await run(sb.rpc('qt_reset_xem')).catch(e => { if (!thieuHam(e)) throw e; return null; });
+  if (!x) return hop('Reset database', nhacSQL('cap-nhat-reset'), h('div', { class: 'foot' }, nutHuy()));
+  const n = v => Number(v).toLocaleString('vi-VN'), err = h('p', { class: 'err', role: 'alert' }), bao = h('p', { class: 'muted', role: 'status' });
+  const o = (id, chon, ten, phu) => h('label', { class: 'chonxoa' }, h('input', { type: 'checkbox', id, checked: chon }), h('span', { class: 'two' }, h('b', {}, ten), h('small', {}, phu)));
+  const kt = o('xoaKT', x.de > 0, `Đề kiểm tra: ${n(x.de)} đề, ${n(x.bai_lam)} bài làm`, 'Gồm câu hỏi, hình, file nghe, câu trả lời và điểm.' + (x.de_chua_xong ? ` Có ${n(x.de_chua_xong)} đề chưa công bố điểm.` : '')),
+    bt = o('xoaBT', false, `Bài tập về nhà: ${n(x.bai_tap)} bài, ${n(x.bai_nop)} bài nộp`, 'Gồm file đề, file học sinh nộp, điểm và nhận xét.' + (x.con_han ? ` Có ${n(x.con_han)} bài còn hạn nộp.` : ''));
+  const go = h('input', { class: 'field', id: 'goReset', autocomplete: 'off', placeholder: 'RESET', 'aria-label': 'Gõ RESET để xác nhận' }), nut = h('button', { type: 'submit', class: 'btn danger', id: 'xoaHet', disabled: true }, 'Xóa vĩnh viễn');
+  const [oKT, oBT] = [kt, bt].map(e => e.querySelector('input')), xet = () => { nut.disabled = go.value.trim().toUpperCase() !== 'RESET' || !(oKT.checked || oBT.checked); };
+  oKT.disabled = !x.de; oBT.disabled = !x.bai_tap; go.oninput = oKT.onchange = oBT.onchange = xet;
+  const form = h('form', { onsubmit: act(async () => {
+    if (go.value.trim().toUpperCase() !== 'RESET') throw new Error('Hãy gõ RESET để xác nhận.');
+    const chon = [oKT.checked, oBT.checked]; nut.disabled = go.disabled = oKT.disabled = oBT.disabled = true;
+    try {
+      bao.textContent = 'Đang xóa…'; const r = await run(sb.rpc('qt_reset', { p_kiem_tra: chon[0], p_bai_tap: chon[1] })); go.value = '';
+      await xoaFileReset(t => { bao.textContent = t; }); d.close();
+      toast('Đã xóa ' + [chon[0] && n(r.de) + ' đề kiểm tra', chon[1] && n(r.bai_tap) + ' bài tập'].filter(Boolean).join(' và ') + '.');
+    } finally { bao.textContent = ''; go.disabled = false; oKT.disabled = !x.de; oBT.disabled = !x.bai_tap; }
+    await veMuc();
+  }, err) }, h('p', { class: 'muted' }, 'Chọn những gì cần xóa, của mọi giáo viên:'), kt, bt,
+    h('p', {}, h('b', {}, 'Giữ nguyên: '), 'tài khoản, ảnh đại diện, nhóm lớp, danh sách học sinh, quyền giáo viên, góp ý và doanh thu.' + (x.de_giu ? ` ${n(x.de_giu)} đề đang làm hoặc đã hẹn giờ mở cũng được giữ.` : '')),
+    h('div', { class: 'card don' }, h('b', {}, 'Xóa rồi không lấy lại được'), h('p', {}, 'Giáo viên nào chưa tải bảng điểm về máy sẽ mất điểm. Nên đăng thông báo trước vài ngày ở mục Thông báo.')),
+    h('label', { class: 'goxn' }, 'Gõ RESET để xác nhận', go), bao, err,
+    h('div', { class: 'foot' }, x.file_sot ? h('button', { type: 'button', class: 'btn', id: 'donNot', onclick: act(async () => { await xoaFileReset(t => { bao.textContent = t; }); d.close(); toast('Đã dọn xong file còn sót.'); await veMuc(); }, err) }, `Dọn nốt ${n(x.file_sot)} file`) : null, nutHuy(), nut));
+  const d = hop('Reset database', form);
 }
 
 /* ---------- Giáo viên: duyệt, cấp, thu hồi quyền ---------- */

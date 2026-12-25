@@ -495,5 +495,28 @@ await q(qt, 'select qt_mo_pro(false)'); const d4 = await dt(); check(d4.mo === n
 await q(qt, 'select qt_mo_pro(true)'); check((await dt(truoc)).tong === 50000, 'Mở lại thì thấy số cũ'); await db.query('delete from private.thu_pro'); await q(qt, 'select qt_mo_pro(false)');
 }
 
+// ---- Reset database (để cuối vì xóa dữ liệu) ----
+{
+const dem = async b => (await db.query('select count(*)::int n from ' + b)).rows[0].n, giu = ['public.profiles', 'public.classes', 'public.class_members', 'private.teachers', 'private.admins', 'private.gop_y', 'private.ho_so_gv'];
+const them = async (ten, cot = {}) => { const f = l1.id + '/kt-' + ten + '.webp', k = Object.keys(cot);
+  const id = (await db.query('insert into public.exams (class_id,title,questions) values ($1,$2,$3) returning id', [l1.id, ten, JSON.stringify([{ id: 'c0000001', loai: 'tl', hoi: '[[hinh:' + f + ']]\nCâu', diem: 10 }])])).rows[0].id;
+  if (k.length) { await db.query('alter table public.exams disable trigger user'); await db.query('update public.exams set ' + k.map(x => x + '=' + cot[x]).join(',') + ' where id=$1', [id]); await db.query('alter table public.exams enable trigger user'); }
+  await db.query("insert into storage.objects (bucket_id,name) values ('de-bai',$1)", [f]); return { id, f }; };
+await db.query('delete from public.exams'); await db.query("delete from storage.objects"); await db.query("update public.profiles set avatar='data:image/png;base64,AAAA', avatar_luc=now() where id=$1", [binh]);
+const xong = await them('xong', { started_at: "now()-interval '3 hours'", ends_at: "now()-interval '2 hours'", closed_at: "now()-interval '2 hours'" }), nhap = await them('nhap'), dang = await them('dang', { started_at: 'now()', ends_at: "now()+interval '1 hour'" }), hen = await them('hen', { mo_luc: "now()+interval '1 day'" });
+await db.query("insert into storage.objects (bucket_id,name) values ('de-bai',$1),('bai-nop','x/y/la.pdf')", [l1.id + '/kt-chua-luu.webp']); await db.query("insert into public.exam_attempts (exam_id,student_id,layout) values ($1,$2,'[]')", [xong.id, binh]);
+for (const [t, u] of [['Học sinh', binh], ['Giáo viên', lan], ['Người chưa đăng nhập', null]]) for (const f of ['qt_reset_xem()', 'qt_reset(true,true)', 'qt_file_xoa()']) await chan(t + ' gọi ' + f, u, 'select ' + f);
+await chan('Admin đọc thẳng bảng file chờ xóa', qt, 'select * from private.file_cho_xoa'); check(!(await q(qt, 'select name from storage.objects')).length, 'Trước khi reset: admin không xem được file nào');
+const x = (await q(qt, 'select qt_reset_xem() j'))[0].j; check(x.de === 2 && x.de_giu === 2 && x.bai_lam === 1 && x.de_chua_xong === 1, 'Đếm đúng', x);
+const truoc = await Promise.all(giu.map(dem)), bt = await dem('public.assignments'); const r = (await q(qt, 'select qt_reset(true,false) j'))[0].j;
+check(r.de === 2 && (await db.query('select id from public.exams')).rows.map(e => e.id).sort().join() === [dang.id, hen.id].sort().join() && await dem('public.exam_attempts') === 0, 'Xóa đề và bài làm, giữ đề đang làm và đề đã hẹn giờ', r);
+check(await dem('public.assignments') === bt, 'Không chọn bài tập thì bài tập còn nguyên');
+const thay = (await q(qt, 'select name from storage.objects')).map(o => o.name).sort(); check(thay.join() === [xong.f, nhap.f].sort().join(), 'Admin chỉ đụng được file của đề đã xóa', thay);
+await q(qt, 'delete from storage.objects'); const f2 = (await q(qt, 'select qt_file_xoa() j'))[0].j, con = (await db.query('select name from storage.objects')).rows.length; check(f2.con === 0 && con === 4, 'File của đề còn lại, file vừa tải lên và bài nộp không mất', [f2, con]);
+await db.query('delete from public.exams'); await db.query("insert into public.assignments (class_id,title,files) values ($1,'BT',$2)", [l1.id, JSON.stringify([{ name: 'a.pdf', path: l1.id + '/a.pdf', size: 1 }])]).catch(e => console.log('BT', e.message)); await db.query("insert into storage.objects (bucket_id,name) values ('de-bai',$1)", [l1.id + '/a.pdf']); await them('nua');
+await q(qt, 'select qt_reset(true,true)'); check(await dem('public.exams') + await dem('public.assignments') + await dem('public.submissions') + await dem('public.exam_attempts') === 0, 'Chọn cả hai: xóa hết đề, bài tập, bài nộp'); check((await q(qt, 'select qt_file_xoa() j'))[0].j.ds.some(o => o[1] === l1.id + '/a.pdf'), 'File bài tập cũng được dọn');
+check(JSON.stringify(await Promise.all(giu.map(dem))) === JSON.stringify(truoc) && (await db.query('select avatar from public.profiles where id=$1', [binh])).rows[0].avatar === 'data:image/png;base64,AAAA', 'Tài khoản, ảnh đại diện, lớp, học sinh, giáo viên, góp ý còn nguyên');
+}
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);
