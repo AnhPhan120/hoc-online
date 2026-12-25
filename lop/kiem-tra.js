@@ -35,7 +35,7 @@ const ktVe = () => h('button', { class: 'btn sm', id: 'ktVe', style: 'margin-bot
 /* ---------- Giáo viên ---------- */
 async function ktDanhSach() {
   const ds = await run(sb.from('exams').select('id,title,minutes,questions,started_at,ends_at,closed_at,published_at' + (st.coHen ? ',mo_luc' : '')).eq('class_id', st.cls.id).order('created_at', { ascending: false }));
-  return [h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'ktThem', onclick: () => moLop(st.cls.id, 'kt', 'moi') }, '+ Soạn đề')),
+  return [h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'ktThem', onclick: () => moLop(st.cls.id, 'kt', 'moi') }, '+ Soạn đề'), ds.some(e => e.started_at) ? nutBangDiem() : null), ds.some(e => e.started_at) ? donLuuY() : null,
     ...ds.map(e => h('button', { class: 'item', 'data-kt': e.id, onclick: () => moLop(st.cls.id, 'kt', e.id) },
       h('span', { class: 'two' }, h('b', {}, e.title), h('small', {}, `${e.questions.length} câu, ${e.minutes} phút, ${so(ktTong(e.questions))} điểm` + (e.started_at ? ', làm lúc ' + fmt(e.started_at) : ''))), ktNhan(e))),
     ds.length ? null : h('div', { class: 'empty' }, h('span', { class: 'hinh' }, ic('kt')), 'Chưa có bài kiểm tra nào. Soạn đề trước, tới giờ thì bắt đầu ngay trong phòng họp.')];
@@ -47,7 +47,7 @@ async function ktChiTiet() {
   return e.started_at ? ktBangDiem(e) : ktSoanDe(e);
 }
 const ktNutXoa = e => h('button', { type: 'button', class: 'btn danger', id: 'ktXoa', onclick: act(async () => {
-  if (!confirm(`Xóa bài kiểm tra "${e.title}"?` + (e.started_at ? '\nBài làm và điểm của bài này cũng mất, không khôi phục được.' : ''))) return;
+  if (!confirm(`Xóa bài kiểm tra "${e.title}"?` + (e.started_at ? '\nBài làm và điểm của bài này cũng mất, không khôi phục được. Muốn giữ điểm thì bấm Hủy rồi tải bảng điểm trước.' : ''))) return;
   await run(sb.from('exams').delete().eq('id', e.id));
   await xoaFile('de-bai', HinhDe.cua(e.questions).map(path => ({ path })));
   st.ktDo = false; await moLop(st.cls.id, 'kt');
@@ -283,8 +283,8 @@ async function ktCuaToi() {
   const [ds, sap] = await Promise.all([run(sb.rpc('kt_cua_toi', { p_class: st.cls.id })), st.coHen ? run(sb.rpc('kt_sap_toi', { p_class: st.cls.id })).catch(() => []) : []]), hopMo = st.live[st.cls.id];
   const lich = sap.map(e => h('div', { class: 'item', 'data-hen': e.id }, h('span', { class: 'two' }, h('b', {}, e.title), h('small', {}, `${e.so_cau} câu, ${e.minutes} phút. Vào phòng họp trước giờ mở.`)),
     h('span', { class: 'chip b' }, new Date(e.mo_luc) > new Date(e.bay_gio) ? 'Mở lúc ' + fmt(e.mo_luc) : 'Chờ giáo viên mở')));
-  return ds.length || lich.length ? [...ds.filter(e => e.dang_mo), ...lich, ...ds.filter(e => !e.dang_mo)].map(e => {
-    if (e instanceof Node) return e;
+  return ds.length || lich.length ? [ds.length ? donLuuY() : null, ...ds.filter(e => e.dang_mo), ...lich, ...ds.filter(e => !e.dang_mo)].map(e => {
+    if (!e || e instanceof Node) return e;
     if (e.dang_mo) return h('div', { class: 'card on', 'data-kt': e.id }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', {}, e.title),
       h('p', { class: 'muted' }, e.nop_luc ? 'Bạn đã nộp lúc ' + ktGio(e.nop_luc)
         : (e.vao_luc ? `Đã trả lời ${e.so_lam}/${e.so_cau} câu, ` : `${e.so_cau} câu, `) + `còn ${Math.max(1, Math.ceil((new Date(e.het_luc) - new Date(e.bay_gio)) / 60000))} phút.`)),

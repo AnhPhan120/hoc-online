@@ -67,4 +67,23 @@ for (const u of [null, TAI_KHOAN[1].id, TAI_KHOAN[0].id]) for (const q of ['sele
   check(await voiQuyen(db, u, x => x.query(q)).then(() => false, e => /permission denied/.test(e.message)), `Người dùng web (${u ? 'đã' : 'chưa'} đăng nhập) không chạy được: ${q}`);
 await db.query(`update bot.trang_thai set chat_id = null, ma_luc = now() - interval '2 days'`); await db.query(`select cron.schedule('bot-ket-noi', '* * * * *', 'x')`); await nhip();
 check(await viec() === 'bot-hang-ngay', 'Quá 24 giờ không kết nối: tự ngừng hỏi'); await cai(); check(await mot('select ma from bot.trang_thai') !== so && /ket-noi/.test(await viec()), 'Chạy lại file: có số kết nối mới');
+
+// ---- Bot thứ hai: chuyển góp ý ----
+const sqlGY = fs.readFileSync(new URL('../supabase/cap-nhat-gop-y.sql', import.meta.url), 'utf8'), caiGY = async () => Object.values((await db.exec(sqlGY)).at(-1).rows[0])[0], K2 = '654321:XYZ_ab-9';
+const an = TAI_KHOAN[3].id, gui = chu => voiQuyen(db, an, x => x.query('select gui_gop_y($1)', [chu])), quaGY = async () => (await db.query(`select url, body from net.gui where url like '%' || $1 || '/sendMessage' order by id`, [K2])).rows;
+await voiQuyen(db, an, x => x.query('select vao_he_thong()'));
+kq = await caiGY(); check(/^BOT BÁO DUNG LƯỢNG CHƯA KẾT NỐI/.test(kq), 'Góp ý: chưa nối bot đầu tiên thì nói rõ', kq);
+await db.query('update bot.trang_thai set chat_id = 555'); kq = await caiGY(); check(/^CHƯA THẤY MÃ BÍ MẬT.*telegram_gop_y/.test(kq), 'Góp ý: chưa có mã thì chỉ chỗ dán', kq);
+await gui('Ý kiến khi chưa có bot'); check(await mot('select count(*)::int from private.gop_y where gui_luc is null') === 1 && !(await quaGY()).length, 'Góp ý: chưa có bot thì ý kiến vẫn được lưu');
+await db.query(`insert into vault.decrypted_secrets values ('telegram_gop_y', $1)`, [KHOA]); kq = await caiGY(); check(/CỦA BOT BÁO DUNG LƯỢNG/.test(kq), 'Góp ý: dán nhầm mã của bot cũ thì báo', kq);
+await db.query(`update vault.decrypted_secrets set decrypted_secret = $1 where name = 'telegram_gop_y'`, [' ' + K2 + '\n']); kq = await caiGY(); let g2 = await quaGY();
+check(/^ĐÃ GỬI TIN THỬ/.test(kq) && g2.length === 1 && g2[0].body.chat_id === 555 && /sẵn sàng/.test(g2[0].body.text), 'Góp ý: gửi tin thử bằng đúng bot mới, đúng người nhận', [kq, g2]);
+const dapGY = ma => db.query('insert into net._http_response select max(id), $1 from net.gui', [ma]);
+await dapGY(403); kq = await caiGY(); check(/bấm Start/.test(kq) && /CHƯA NHẮN ĐƯỢC/.test(kq), 'Góp ý: chưa bấm Start thì nhắc', kq); await dapGY(401); kq = await caiGY(); check(/^MÃ BÍ MẬT CHƯA ĐÚNG/.test(kq), 'Góp ý: mã sai thì báo', kq); kq = await caiGY(); check(/^ĐÃ GỬI TIN THỬ/.test(kq), 'Góp ý: sửa xong chạy lại được', kq);
+let n0 = (await quaGY()).length; await db.query('select bot.gui_gop_y()'); g2 = (await quaGY()).slice(n0); check(g2.length === 1 && /^💬 Góp ý từ học sinh: Nguyễn Văn An\n\d\d:\d\d \d\d\/\d\d\/\d{4}\n\nÝ kiến khi chưa có bot$/.test(g2[0].body.text) && !/@gmail/.test(g2[0].body.text), 'Góp ý: ý kiến cũ được gửi bù, không kèm Gmail', g2); console.log(g2[0]?.body.text);
+await dapGY(200); await db.query('select bot.gui_gop_y()'); await db.query('select bot.gui_gop_y()'); check((await quaGY()).length === n0 + 1 && await mot('select count(*)::int from private.gop_y where gui_luc is not null') === 1, 'Góp ý: Telegram đã nhận thì không gửi lại');
+await gui('Ý kiến thứ hai <b>đậm</b>'); check((await quaGY()).at(-1).body.text.endsWith('Ý kiến thứ hai <b>đậm</b>') && (await quaGY()).length === n0 + 2, 'Góp ý: gửi ngay khi có ý kiến mới'); await db.query('select bot.gui_gop_y()'); check((await quaGY()).length === n0 + 2, 'Góp ý: đang chờ Telegram trả lời thì chưa gửi lại');
+await dapGY(500); await db.query('select bot.gui_gop_y()'); check((await quaGY()).length === n0 + 3, 'Góp ý: Telegram lỗi thì gửi lại');
+await db.exec(`alter function net.http_post(text, jsonb, jsonb, jsonb, int) rename to hong`); await gui('Khi phần gửi bị hỏng'); check(await mot(`select count(*)::int from private.gop_y where noi_dung = 'Khi phần gửi bị hỏng'`) === 1, 'Góp ý: bot hỏng thì ý kiến vẫn được lưu, người gửi không thấy lỗi');
+for (const u of [null, an, TAI_KHOAN[0].id]) for (const q of ['select bot.khoa_gop_y()', `select bot.nhan_gop_y('x')`, 'select bot.gui_gop_y()']) check(await voiQuyen(db, u, x => x.query(q)).then(() => false, e => /permission denied/.test(e.message)), 'Người dùng web không chạy được: ' + q);
 console.log(`\n${ok} đạt, ${bad} hỏng`); process.exit(bad ? 1 : 0);

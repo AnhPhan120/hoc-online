@@ -39,6 +39,13 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh báo khi dùng tới 70%, 85%, 95%. Hôm nào không thấy tin thì vào Supabase xem dự án có bị tạm dừng không.
 
+**Bot Telegram nhận góp ý** (không bắt buộc, làm sau khi bot dung lượng đã kết nối)
+1. Tạo thêm một bot bằng **@BotFather**, rồi mở bot đó và bấm **Start**.
+2. Trong **Integrations → Vault**, thêm mục tên `telegram_gop_y` và dán mã bí mật của bot mới vào.
+3. Vào **SQL Editor**, dán toàn bộ file `supabase/cap-nhat-gop-y.sql` rồi bấm **Run**. Bot nhắn một tin thử là xong.
+
+Không có bot thì góp ý vẫn được lưu. Bạn xem và xóa ở nút **Đóng góp ý kiến** dưới góc trái.
+
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**
 1. Bấm **Đăng nhập là giáo viên**. Yêu cầu được gửi tới quản trị viên ngay sau khi đăng nhập.
@@ -50,6 +57,14 @@ Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh bá
 3. Khi có em xin vào, tab **Học sinh** hiện số yêu cầu. Xem tên và Gmail, rồi bấm **Đồng ý** hoặc **Từ chối**. Có nhiều em thì bấm **Đồng ý tất cả**.
 
 Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập Gmail của các em, mỗi dòng một người, rồi bấm **Thêm vào nhóm**.
+
+**Tải bảng điểm ra Excel:** ở tab **Bài tập** hoặc **Kiểm tra**, bấm **Tải bảng điểm (Excel)**. File gồm trang **Tổng hợp** (mỗi em một dòng, mỗi bài một cột) và các trang chi tiết có ngày nộp, nhận xét. Nên tải về trước khi xóa bài cũ.
+
+**Điểm được reset mỗi tháng**
+- Ngày 1 mỗi tháng, web tự xóa các bài đã quá 30 ngày kể từ hạn nộp, lần nộp hoặc lần chấm cuối, gồm cả điểm, nhận xét, file nộp và đề. **Đã xóa thì không lấy lại được.**
+- Trước đó 5 ngày, nhóm lớp hiện thông báo kèm tên các bài sắp xóa và nút tải bảng điểm. Mở web trễ thì bạn vẫn có đủ 3 ngày kể từ lúc thấy thông báo.
+- Bài chưa chấm xong, bài kiểm tra chưa công bố điểm và đề chưa dùng thì không bị xóa. Tài khoản, nhóm lớp và danh sách học sinh luôn được giữ.
+- Muốn dùng lại đề thì giữ file Word hoặc PDF gốc.
 
 **Mở cuộc họp**
 1. Mở nhóm lớp, vào tab **Cuộc họp**, đặt tên buổi học (không bắt buộc) rồi bấm **Tạo cuộc họp**.
@@ -150,10 +165,17 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 
 **Đổi ảnh đại diện** (giáo viên cũng làm như vậy): bấm vào ảnh tròn cạnh tên bạn ở góc dưới bên trái, bấm **Chọn ảnh** rồi **Lưu**. Đổi lại lúc nào cũng được, trong phòng họp thì ảnh mới hiện ở lần vào sau.
 
+**Đổi tên** (chỉ giáo viên): bấm vào tên của bạn ở góc dưới bên trái, nhập tên mới rồi bấm **Lưu**.
+
+**Đóng góp ý kiến:** bấm nút ở góc dưới bên trái, viết ý kiến rồi bấm **Gửi**. Mỗi người gửi được 5 ý kiến một ngày.
+
+**Độ nét camera** tự chỉnh theo mạng của từng người: mạng khỏe thì nét dần lên, mạng yếu thì giảm xuống để hình và tiếng không bị giật.
+
 ### 5. Khi gặp trục trặc
 
 | Hiện tượng | Cách xử lý |
 |---|---|
+| Nghe lại tiếng của chính mình | Giáo viên đeo tai nghe hoặc vặn nhỏ loa. Khi chia sẻ cả màn hình kèm âm thanh, dùng Chrome hoặc Edge bản mới |
 | Đăng nhập xong không thấy nhóm lớp | Nhập mã lớp học và chờ giáo viên đồng ý. Kiểm tra đúng Gmail đang hiện ở góc dưới bên trái |
 | Nhập mã báo sai | Mã lớp học gồm **7 ký tự**. Mã 6 ký tự là mã phòng họp |
 | Giáo viên lỡ bấm từ chối | Học sinh gửi lại được sau 24 giờ, hoặc giáo viên thêm thẳng bằng Gmail |

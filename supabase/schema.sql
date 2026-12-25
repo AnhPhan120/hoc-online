@@ -60,6 +60,8 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists name_set boolean not null default false;
 -- ảnh đại diện: ảnh vuông nhỏ đã nén, lưu thẳng dạng data URL (tối đa 12.000 ký tự)
 alter table public.profiles add column if not exists avatar text;
+alter table public.profiles add column if not exists avatar_luc timestamptz;      -- đổi ảnh lúc nào: máy giáo viên chỉ tải lại ảnh mới
+update public.profiles set avatar_luc = now() where avatar is not null and avatar_luc is null;
 
 create table if not exists public.classes (
   id           uuid primary key default gen_random_uuid(),
@@ -392,26 +394,29 @@ begin
     on conflict (id) do update set email = excluded.email, email_key = excluded.email_key,
       full_name = case when public.profiles.name_set then public.profiles.full_name else excluded.full_name end
     returning full_name, name_set, avatar into n, d, a;
-  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'anh', a, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
+  return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'anh', a, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(), 'gop_y', true,
     'yeu_cau_gv', (select r.status from private.teacher_requests r where r.email_key = private.email_key(e)));
 end $$;
 
--- Học sinh nhập họ tên một lần duy nhất, ở lần đăng nhập đầu tiên
+-- Học sinh nhập họ tên một lần duy nhất, ở lần đăng nhập đầu tiên. Giáo viên đổi tên của mình lúc nào cũng được
 create or replace function public.dat_ten(p_ten text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare k text := private.my_key(); n text;
+declare k text := private.my_key(); n text; gv boolean := private.is_teacher();
 begin
   if k is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
-  if private.is_teacher() then raise exception 'Giáo viên dùng tên của tài khoản Google.'; end if;
   -- gộp khoảng trắng, bỏ ký tự điều khiển và ký tự ẩn
   n := regexp_replace(coalesce(p_ten, ''), '[\s\u00a0]+', ' ', 'g');
   n := trim(regexp_replace(n, '[\u0001-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]', '', 'g'));
   if char_length(n) < 2 or char_length(n) > 50 or n !~ '[^0-9[:space:][:punct:]]' then
     raise exception 'Họ tên cần từ 2 đến 50 ký tự và có chữ cái.';
   end if;
-  update public.profiles set full_name = n, name_set = true where id = auth.uid() and not name_set;
+  update public.profiles set full_name = n, name_set = true where id = auth.uid() and (gv or not name_set);
   if not found then raise exception 'Bạn đã nhập họ tên rồi. Hãy tải lại trang.'; end if;
   update private.join_requests set full_name = n where email_key = k;
+  if gv then
+    update public.classes set teacher_name = n where teacher_id = auth.uid();
+    update private.teacher_requests set full_name = n where email_key = k;
+  end if;
   return n;
 end $$;
 
@@ -420,10 +425,10 @@ create or replace function public.dat_anh(p_anh text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if private.my_key() is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
-  if coalesce(p_anh, '') <> '' and (char_length(p_anh) > 12000 or p_anh !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$') then
+  if coalesce(p_anh, '') <> '' and (char_length(p_anh) > 48000 or p_anh !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$') then
     raise exception 'Ảnh không hợp lệ. Hãy chọn ảnh khác.';
   end if;
-  update public.profiles set avatar = nullif(p_anh, '') where id = auth.uid();
+  update public.profiles set avatar = nullif(p_anh, ''), avatar_luc = now() where id = auth.uid();
 end $$;
 
 -- Quản trị viên: xem, cấp và thu hồi quyền giáo viên
@@ -572,6 +577,57 @@ grant execute on function public.vao_he_thong(), public.dat_ten(text), public.da
   public.ds_giao_vien(), public.cap_giao_vien(text), public.thu_hoi_giao_vien(text),
   public.xin_lam_giao_vien(), public.ds_yeu_cau_giao_vien(), public.tra_loi_yeu_cau(text, boolean),
   public.xin_vao_lop(text), public.yeu_cau_cua_toi(), public.ds_xin_vao_lop(), public.tra_loi_vao_lop(uuid, text, boolean) to authenticated;
+
+-- ---------- Đóng góp ý kiến: ai đăng nhập cũng gửi được, chỉ quản trị viên đọc được ----------
+create table if not exists private.gop_y (
+  id       bigint generated always as identity primary key,
+  user_id  uuid references public.profiles (id) on delete set null,
+  ten      text not null,
+  email    text not null,
+  vai      text not null,
+  noi_dung text not null,
+  luc      timestamptz not null default now(),
+  gui_luc  timestamptz,                                            -- đã tới Telegram lúc nào
+  yc       bigint,                                                 -- lần gửi Telegram gần nhất
+  so_lan   int not null default 0
+);
+create index if not exists gop_y_nguoi on private.gop_y (user_id, luc);
+
+create or replace function public.gui_gop_y(p_noi_dung text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles; n text;
+begin
+  if private.my_key() is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
+  select * into p from public.profiles where id = auth.uid() for update;       -- khóa dòng của mình: bấm nhiều lần cùng lúc cũng không vượt giới hạn
+  if p.id is null then raise exception 'Hãy tải lại trang rồi gửi lại.'; end if;
+  n := trim(regexp_replace(regexp_replace(coalesce(p_noi_dung, ''), '[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]', '', 'g'), '\n{3,}', E'\n\n', 'g'), E' \n');
+  if char_length(n) < 5 or char_length(n) > 1500 then raise exception 'Ý kiến cần từ 5 đến 1500 ký tự.'; end if;
+  if (select count(*) from private.gop_y g where g.user_id = p.id and g.luc > now() - interval '1 day') >= 5 then
+    raise exception 'Hôm nay bạn đã gửi 5 ý kiến. Hãy gửi tiếp vào ngày mai.'; end if;
+  insert into private.gop_y (user_id, ten, email, vai, noi_dung) values (p.id, p.full_name, p.email,
+    case when private.is_admin() then 'Quản trị viên' when private.is_teacher() then 'Giáo viên' else 'Học sinh' end, n);
+  if to_regprocedure('bot.gui_gop_y()') is not null then            -- có bot thì chuyển ngay; bot lỗi thì ý kiến vẫn được lưu
+    begin execute 'select bot.gui_gop_y()'; exception when others then null; end;
+  end if;
+end $$;
+
+create or replace function public.ds_gop_y() returns table (id bigint, ten text, email text, vai text, noi_dung text, luc timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền xem góp ý'; end if;
+  return query select g.id, g.ten, g.email, g.vai, g.noi_dung, g.luc from private.gop_y g order by g.id desc limit 100;
+end $$;
+
+create or replace function public.xoa_gop_y(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Bạn không có quyền xóa góp ý'; end if;
+  delete from private.gop_y where id = p_id;
+end $$;
+alter table private.gop_y enable row level security;
+revoke all on private.gop_y from public, anon, authenticated;
+revoke all on function public.gui_gop_y(text), public.ds_gop_y(), public.xoa_gop_y(bigint) from public, anon;
+grant execute on function public.gui_gop_y(text), public.ds_gop_y(), public.xoa_gop_y(bigint) to authenticated;
 
 -- =====================================================================
 --  BÀI KIỂM TRA (làm ngay trong phòng họp)

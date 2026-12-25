@@ -14,7 +14,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const nguoi = id => { const u = TAI_KHOAN.find(x => x.id === id); return u && { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: { provider: 'google' }, user_metadata: { full_name: u.name } }; };
 const phien = id => { const exp = Math.floor(Date.now() / 1000) + 3600;
-  return { access_token: `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated' })}.gia`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: id, user: nguoi(id) }; };
+  return { access_token: `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: id, iat: exp - 3600, exp, role: 'authenticated' })}.gia`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: id, user: nguoi(id) }; };
 const uidCua = req => { try { const u = JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url')).sub; return nguoi(u) ? u : null; } catch { return null; } };
 const ten = s => { if (!/^[a-z_]+$/.test(s)) throw new Error('Tên không hợp lệ: ' + s); return `"${s}"`; };
 const giaTri = v => v !== null && typeof v === 'object' ? JSON.stringify(v) : v;

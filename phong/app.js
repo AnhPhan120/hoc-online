@@ -116,7 +116,20 @@ function avatarColor(name) {
   return `linear-gradient(135deg,hsl(${h} 65% 55%),hsl(${(h + 40) % 360} 65% 45%))`;
 }
 // Ảnh đại diện nhận từ máy khác: chỉ nhận ảnh nhỏ đúng định dạng, còn lại coi như không có
-function anhHopLe(a) { return typeof a === 'string' && a.length <= 12000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a); }
+const ANH_MAX = 48000, ANH_MANH = 12000;
+function anhHopLe(a) { return typeof a === 'string' && a.length <= ANH_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a); }
+// Mỗi tin trong phòng chỉ chở được khoảng 16 KB, nên ảnh được gửi thành vài mảnh rồi ghép lại
+function guiAnh(gui, id, anh) {
+  const n = Math.ceil(anh.length / ANH_MANH);
+  for (let i = 0; i < n; i++) gui({ type: 'avatar', id, i, n, anh: anh.slice(i * ANH_MANH, (i + 1) * ANH_MANH) });
+}
+function gopAnh(kho, khoa, d) {                    // trả về ảnh khi đủ mảnh và đúng định dạng, còn lại là null
+  const { i, n, anh } = d, cu = i === 0 ? [] : kho.get(khoa); kho.delete(khoa);
+  if (!Number.isInteger(n) || n < 1 || n > ANH_MAX / ANH_MANH || !cu || cu.length !== i || i >= n || typeof anh !== 'string' || anh.length > ANH_MANH) return null;
+  cu.push(anh);
+  if (cu.length < n) { kho.set(khoa, cu); return null; }
+  const a = cu.join(''); return anhHopLe(a) ? a : null;
+}
 function anhCuaToi() { const a = localStorage.getItem('lophoc-anh'); return anhHopLe(a) ? a : null; }
 function veAvatar(el, name, anh) {
   const khoa = name + '|' + (anh || '');
@@ -169,7 +182,7 @@ const BG_PRESETS = [
   { id: 'upload', label: 'Ảnh của bạn' },
 ];
 const FX = {
-  mode: 'none', raw: null, out: null, W: 640, H: 360,
+  mode: 'none', raw: null, out: null, guong: null, W: 0, H: 0,
   canvas: null, ctx: null, inCanvas: null, inCtx: null, maskCanvas: null, maskCtx: null, maskImg: null,
   bgCache: {}, userImg: null, segmenter: null, segLoading: null, segFailed: false,
   paused: false, gen: 0, video: null, worker: null, frames: 0,
@@ -178,23 +191,38 @@ const FX = {
 // Bắt đầu xử lý camera, trả về luồng hình đã có phông nền để gửi đi / hiển thị
 FX.init = function (raw) {
   const st = raw.getSettings ? raw.getSettings() : {};
-  let W = st.width || 640, H = st.height || 360;
-  const k = Math.min(1, 960 / W);                      // tối đa 960px ngang cho nhẹ máy
-  W = Math.round(W * k); H = Math.round(H * k);
-  FX.W = W; FX.H = H;
-  FX.canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
-  FX.ctx = FX.canvas.getContext('2d');
-  const iw = 320, ih = Math.round(320 * H / W);        // ảnh nhỏ để tách nền nhanh
-  FX.inCanvas = Object.assign(document.createElement('canvas'), { width: iw, height: ih });
-  FX.inCtx = FX.inCanvas.getContext('2d', { willReadFrequently: false });
-  FX.maskCanvas = Object.assign(document.createElement('canvas'), { width: iw, height: ih });
-  FX.maskCtx = FX.maskCanvas.getContext('2d');
-  FX.maskImg = FX.maskCtx.createImageData(iw, ih);
-  FX.ctx.fillStyle = '#000'; FX.ctx.fillRect(0, 0, W, H);
+  FX.canvas = document.createElement('canvas'); FX.ctx = FX.canvas.getContext('2d');
+  FX.gCanvas = document.createElement('canvas'); FX.gCtx = FX.gCanvas.getContext('2d');
+  FX.inCanvas = document.createElement('canvas'); FX.inCtx = FX.inCanvas.getContext('2d', { willReadFrequently: false });
+  FX.maskCanvas = document.createElement('canvas'); FX.maskCtx = FX.maskCanvas.getContext('2d');
+  FX.W = FX.H = 0; FX.coKhung(st.width || 640, st.height || 360);
+  for (const [c, x] of [[FX.ctx, FX.canvas], [FX.gCtx, FX.gCanvas]]) { c.fillStyle = '#000'; c.fillRect(0, 0, x.width, x.height); }
   FX.out = FX.canvas.captureStream(30).getVideoTracks()[0];
+  FX.guong = FX.gCanvas.captureStream(30).getVideoTracks()[0];      // hình để mình tự xem: người soi gương, nền giữ đúng chiều
   FX.mode = 'none';                                // vào phòng: phông nền luôn tắt, tự bật thủ công
   FX.setRaw(raw);
   return FX.out;
+};
+
+// Cỡ khung đi theo cỡ hình camera đang gửi (đổi độ nét, xoay điện thoại), cạnh dài tối đa 1280px
+FX.coKhung = function (sw, sh) {
+  const k = Math.min(1, 1280 / Math.max(sw, sh)), W = Math.round(sw * k), H = Math.round(sh * k);
+  if (!W || !H || (W === FX.W && H === FX.H)) return;
+  FX.W = W; FX.H = H; FX.bgCache = {};
+  FX.canvas.width = W; FX.canvas.height = H;
+  const g = Math.min(1, 960 / Math.max(W, H)); FX.gCanvas.width = Math.round(W * g); FX.gCanvas.height = Math.round(H * g);
+  const iw = 320, ih = Math.round(320 * H / W);        // ảnh nhỏ để tách nền nhanh
+  if (FX.inCanvas.width === iw && FX.inCanvas.height === ih && FX.maskImg) return;
+  FX.inCanvas.width = FX.maskCanvas.width = iw; FX.inCanvas.height = FX.maskCanvas.height = ih;
+  FX.maskImg = FX.maskCtx.createImageData(iw, ih);
+};
+// Khung tự xem: lật ngang những gì đang có trên khung gửi đi, rồi lót nền (nếu có) đúng chiều phía sau
+FX.veGuong = function (nen) {
+  const g = FX.gCtx, w = FX.gCanvas.width, h = FX.gCanvas.height;
+  g.save();
+  g.globalCompositeOperation = 'copy'; g.setTransform(-1, 0, 0, 1, w, 0); g.drawImage(FX.canvas, 0, 0, w, h);
+  if (nen) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.drawImage(nen, 0, 0, w, h); }
+  g.restore();
 };
 
 // Đổi nguồn camera (VD: học viên bật lại camera) – luồng gửi đi giữ nguyên
@@ -229,15 +257,16 @@ FX.stop = function () {
   FX.gen++;
   if (FX.worker) { FX.worker.terminate(); FX.worker = null; }
   if (FX.out) FX.out.stop();
+  if (FX.guong) FX.guong.stop();
 };
 
 FX.safeRender = function (src) {
-  try { FX.render(src); FX.frames++; }
+  try { FX.coKhung(src.displayWidth || src.videoWidth, src.displayHeight || src.videoHeight); FX.render(src); FX.frames++; }
   catch (e) {
     console.warn('Lỗi phông nền:', e);
     FX.segmenter = null; FX.segFailed = true;
     setBgStatus('Bộ tách phông nền gặp lỗi trên máy này nên tạm tắt hiệu ứng. Camera vẫn hoạt động bình thường.');
-    try { FX.ctx.drawImage(src, 0, 0, FX.W, FX.H); } catch (e2) {}
+    try { FX.ctx.drawImage(src, 0, 0, FX.W, FX.H); FX.veGuong(); } catch (e2) {}
   }
 };
 
@@ -245,7 +274,7 @@ FX.render = function (src) {
   const c = FX.ctx, W = FX.W, H = FX.H;
   const p = BG_PRESETS.find(x => x.id === FX.mode) || BG_PRESETS[0];
   if (FX.mode === 'none' || !FX.segmenter || (FX.mode === 'upload' && !FX.userImg)) {
-    c.drawImage(src, 0, 0, W, H);
+    c.drawImage(src, 0, 0, W, H); FX.veGuong();
     return;
   }
   // 1) Tách người: mặt nạ độ tin cậy (1 = người, 0 = nền)
@@ -254,7 +283,7 @@ FX.render = function (src) {
   const res = FX.segmenter.segmentForVideo(FX.inCanvas, performance.now());
   try {
     const masks = res.confidenceMasks || [];
-    if (!masks.length) { c.drawImage(src, 0, 0, W, H); return; }
+    if (!masks.length) { c.drawImage(src, 0, 0, W, H); FX.veGuong(); return; }
     const arr = masks[0].getAsFloat32Array();
     const inv = masks.length > 1;                 // mô hình nhiều lớp: lớp 0 là nền
     const d = FX.maskImg.data;
@@ -269,6 +298,7 @@ FX.render = function (src) {
   c.filter = 'none';
   c.globalCompositeOperation = 'source-in';
   c.drawImage(src, 0, 0, W, H);
+  if (!p.blur) FX.veGuong(FX.bgCanvas(p));             // lúc này khung chỉ có người, chưa có nền
   c.globalCompositeOperation = 'destination-over';
   if (p.blur) {
     const r = Math.round(p.blur * W / 640);
@@ -279,6 +309,7 @@ FX.render = function (src) {
     c.drawImage(FX.bgCanvas(p), 0, 0, W, H);
   }
   c.restore();
+  if (p.blur) FX.veGuong();
   if (!FX.warm) { FX.warm = true; setBgStatus(''); }   // khung hình có hiệu ứng đầu tiên đã xong
 };
 
@@ -357,7 +388,7 @@ function toggleBgPanel(show) {
   const open = show !== undefined ? show : panel.classList.contains('hidden');
   panel.classList.toggle('hidden', !open);
   if (open) {
-    $('bgPreview').srcObject = FX.out ? new MediaStream([FX.out]) : null;
+    $('bgPreview').srcObject = FX.guong ? new MediaStream([FX.guong]) : null;
     renderBgOptions();
     if (FX.segFailed) setBgStatus('Không tải được bộ tách phông nền (cần Internet). Camera vẫn hoạt động, chỉ chưa có hiệu ứng.');
   }
@@ -481,7 +512,7 @@ async function startHost() {
   let s;
   try {
     s = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: camTheoMuc(4),
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
   } catch (e) {
@@ -550,6 +581,8 @@ function enterHostView() {
   updateCount();
   new ResizeObserver(layoutTiles).observe($('tiles'));
   setInterval(updateSpeaking, 150);
+  setInterval(giamVong, 50);
+  setInterval(nhipHinhChu, 3000);
   window.addEventListener('beforeunload', e => {
     // đang ghi hoặc lớp còn học viên → hỏi lại, tránh lỡ bấm Back làm cả lớp bị thoát
     if (REC.recorder || (peer && H.participants.size)) { e.preventDefault(); e.returnValue = ''; return; }
@@ -572,7 +605,7 @@ function createSelfTile() {
   el.querySelector('.tname').textContent = state.name + ' (bạn)';
   const av = el.querySelector('.avatar i');
   veAvatar(av, state.name, anhCuaToi());
-  if (H.camTrack) el.querySelector('video').srcObject = new MediaStream([H.camTrack]);
+  if (H.camTrack) el.querySelector('video').srcObject = new MediaStream([FX.guong]);
   $('tiles').prepend(el);
   if (H.micTrack) {           // đo âm lượng mic của mình để sáng viền khi nói
     H.micAnalyser = H.audioCtx.createAnalyser(); H.micAnalyser.fftSize = 2048;
@@ -625,6 +658,24 @@ function dangNoi(o, an, micOn) {
   if (!micOn) { o.noiLuc = 0; return false; }
   if (isSpeaking(an)) o.noiLuc = Date.now();
   return Date.now() - (o.noiLuc || 0) < 600;
+}
+/* Giảm vọng: loa của chủ phòng phát tiếng một em, mic thu lại rồi gửi về chính em đó.
+   Trình duyệt đã khử phần lớn; phần sót lại nhỏ hơn hẳn tiếng gốc, nên khi em đang nói mà mic chủ phòng chỉ có tiếng nhỏ
+   thì tạm giảm mic đó ở đường gửi về em. Chủ phòng nói thật thì tiếng đủ lớn nên vẫn nghe bình thường. */
+const doTo = new Float32Array(2048);
+function doLon(a) { if (!a) return 0; a.getFloatTimeDomainData(doTo); let s = 0; for (const x of doTo) s += x * x; return Math.sqrt(s / doTo.length); }
+function giamVong() {
+  const now = performance.now(), t = H.audioCtx.currentTime; let mic = -1;
+  for (const p of H.participants.values()) {
+    if (!p.loiMic) continue;
+    const r = p.mic ? doLon(p.analyser) : 0;
+    p.dinh = Math.max(r, (p.dinh || 0) * .93); if (r > .012) p.noiLuc = now;
+    const noi = now - (p.noiLuc || -1e4) < 400;
+    if (noi && mic < 0) mic = doLon(H.micAnalyser);
+    const giam = noi && mic < p.dinh * .4, man = noi && !!H.manVong;
+    if (giam !== !!p.giamMic) { p.giamMic = giam; p.loiMic.gain.setTargetAtTime(giam ? .06 : 1, t, giam ? .015 : .05); }
+    if (man !== !!p.giamMan) { p.giamMan = man; p.loiMan.gain.setTargetAtTime(man ? .06 : 1, t, man ? .015 : .1); }
+  }
 }
 function updateSpeaking() {
   const me = $('selfTile');
@@ -744,7 +795,8 @@ async function startShare() {
     s = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 30 } },
       // Tắt xử lý giọng nói để âm thanh video/nhạc giữ nguyên chất lượng
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      // restrictOwnAudio: khi thu cả âm thanh máy, bỏ tiếng của chính phòng họp ra, nếu không học viên nghe lại tiếng của mình
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
       systemAudio: 'include', surfaceSwitching: 'include', selfBrowserSurface: 'exclude',
     });
   } catch (e) {
@@ -756,7 +808,9 @@ async function startShare() {
   const at = s.getAudioTracks()[0];
   if (at) {
     H.screenSource = H.audioCtx.createMediaStreamSource(new MediaStream([at]));
-    for (const p of H.participants.values()) if (p.dest) H.screenSource.connect(p.dest);
+    // Trình duyệt cũ chưa bỏ được tiếng phòng họp khi chia sẻ cả màn hình: em nào đang nói thì tạm giảm phần này của riêng em đó
+    H.manVong = s.getVideoTracks()[0].getSettings().displaySurface === 'monitor' && !navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
+    for (const p of H.participants.values()) if (p.dest) H.screenSource.connect(p.loiMan);
     H.screenSource.connect(H.recBus);
     toast('Đang chia sẻ màn hình kèm âm thanh.');
   } else {
@@ -805,8 +859,8 @@ function hostOnConn(conn) {
                 chatLocked: H.chatLocked, history: H.chat.slice(-50) });
     if (!p.joinedToast) { toast(p.name + ' đã vào phòng'); p.joinedToast = true; hostSystem(p.name + ' đã vào phòng'); }
     const cuaToi = anhCuaToi();                                     // người mới vào: gửi ảnh của chủ phòng và các bạn đang có mặt
-    if (cuaToi) sendTo(p, { type: 'avatar', id: '', anh: cuaToi });
-    for (const q of H.participants.values()) if (q !== p && q.anh) sendTo(p, { type: 'avatar', id: q.id, anh: q.anh });
+    if (cuaToi) guiAnh(m => sendTo(p, m), '', cuaToi);
+    for (const q of H.participants.values()) if (q !== p && q.anh) guiAnh(m => sendTo(p, m), q.id, q.anh);
     renderTile(p); broadcastRoster(); KT.hostNguoiMoi(p);
   });
   conn.on('data', d => {
@@ -814,8 +868,8 @@ function hostOnConn(conn) {
     if (d.type === 'status') { p.mic = !!d.mic; p.cam = !!d.cam; renderTile(p); broadcastRoster(); KT.hostCam(p); }
     else if (d.type === 'kt') KT.hostNhan(p, d);
     else if (d.type === 'avatar') {                                 // mỗi người chỉ gửi ảnh một lần lúc vào phòng
-      if (p.anh || !p.named || !anhHopLe(d.anh)) return;
-      p.anh = d.anh; renderTile(p); renderPeople(); broadcast({ type: 'avatar', id: p.id, anh: p.anh });
+      const anh = p.anh || !p.named ? null : gopAnh(p.manh ||= new Map(), '', d); if (!anh) return;
+      p.anh = anh; renderTile(p); renderPeople(); guiAnh(broadcast, p.id, anh);
     }
     else if (d.type === 'chat') hostReceiveChat(p, d.text);
     else if (d.type === 'bye') removeP(p.id);
@@ -842,8 +896,10 @@ function hostOnCall(call) {
     limiter.attack.value = 0.003; limiter.release.value = 0.2;
     p.out = H.audioCtx.createMediaStreamDestination();
     p.dest.connect(limiter); limiter.connect(p.out);
-    if (H.micSource) H.micSource.connect(p.dest);
-    if (H.screenSource) H.screenSource.connect(p.dest);
+    p.loiMic = H.audioCtx.createGain(); p.loiMic.connect(p.dest);      // mic của chủ phòng và âm thanh màn hình có núm riêng cho từng em
+    p.loiMan = H.audioCtx.createGain(); p.loiMan.connect(p.dest);
+    if (H.micSource) H.micSource.connect(p.loiMic);
+    if (H.screenSource) H.screenSource.connect(p.loiMan);
     for (const q of H.participants.values()) if (q !== p && q.source) q.source.connect(p.dest);
   }
   call.answer(new MediaStream([currentVideoTrack(), p.out.stream.getAudioTracks()[0]]));
@@ -861,25 +917,100 @@ function hostOnCall(call) {
   });
 }
 
-/* Chia băng thông tải lên của chủ phòng cho các học viên:
-   ít người → hình nét hơn, nhiều người → tự giảm để không bị giật. */
-const UPLOAD_BUDGET = 12e6;   // ~12 Mbps tổng cho hình; chỉnh theo mạng của bạn
+/* ---------- Độ nét camera tự chỉnh theo mạng ----------
+   Mỗi đường kết nối tự đo 3 giây một lần: mất gói, băng thông còn trống, máy có kịp nén hình không.
+   Yếu thì hạ mức ngay, ổn định một lúc thì thử lên một mức. Vừa lên đã phải xuống thì lần sau chờ lâu hơn.
+   Chủ phòng đo riêng cho từng học viên, nên một em mạng yếu không làm các em khác bị mờ theo. */
+const MUC_HINH = [{ h: 180, f: 12, b: 15e4 }, { h: 270, f: 15, b: 3e5 }, { h: 360, f: 20, b: 6e5 }, { h: 540, f: 25, b: 12e5 }, { h: 720, f: 30, b: 25e5 }];
+function hinhMoi() { return { muc: 2, tot: 0, kem: 0, doi: 2, lan: 0, vuaLen: false, ban: false }; }
+// Chọn mức tiếp theo từ số đo. do: { mat: tỉ lệ mất gói, trong: băng thông ước lượng (bit/giây, 0 = không biết), cpu, mang: trình duyệt báo bị nghẽn }
+function mucTiep(m, tran, so) {
+  m.lan++;
+  if (m.muc > tran) { m.muc = tran; m.tot = 0; }
+  const can = MUC_HINH[m.muc].b, thieu = so.trong ? so.trong < can * .7 : so.mang;
+  if (so.mat > .08 || so.cpu || thieu) {
+    m.tot = 0;
+    if (m.lan <= 2 || ++m.kem < 2) return m.muc;                    // mới nối: số đo chưa chuẩn; chỉ yếu một nhịp thì chưa hạ
+    m.kem = 0;
+    if (m.vuaLen) { m.doi = Math.min(20, m.doi * 2); m.vuaLen = false; }
+    const san = so.cpu && !thieu && so.mat <= .08 ? 1 : 0;
+    let x = Math.max(san, m.muc - 1);
+    while (thieu && so.trong && x > san && so.trong < MUC_HINH[x].b * .7) x--;
+    return (m.muc = Math.min(m.muc, x));
+  }
+  m.kem = 0;
+  if (++m.tot >= m.doi) {
+    if (m.vuaLen && m.tot >= 10) { m.vuaLen = false; m.doi = 2; }
+    if (m.muc < tran && (!so.trong || so.trong >= can * 1.1)) { m.muc++; m.tot = 0; m.vuaLen = true; }
+  }
+  return m.muc;
+}
+async function doMang(s) {
+  const so = { mat: 0, trong: 0, cpu: false, mang: false };
+  for (const r of (await s.getStats()).values()) {
+    if (r.type === 'outbound-rtp') { so.cpu = r.qualityLimitationReason === 'cpu'; so.mang = r.qualityLimitationReason === 'bandwidth'; }
+    else if (r.type === 'remote-inbound-rtp') so.mat = Math.max(so.mat, r.fractionLost || 0);
+    else if (r.type === 'candidate-pair' && r.availableOutgoingBitrate) so.trong = r.availableOutgoingBitrate;
+  }
+  return so;
+}
+// Áp mức hình vào một đường gửi. muc = null: đang chia sẻ màn hình, giữ nguyên cỡ để chữ rõ
+function datHinh(s, muc, bps) {
+  const prm = s.getParameters(), e = prm.encodings && prm.encodings[0];
+  if (!e) return;                                                   // chưa kết nối xong
+  const t = s.track.getSettings(), M = MUC_HINH[muc], canh = Math.min(t.width || 0, t.height || 0) || Math.min(FX.W, FX.H);
+  const moi = { maxBitrate: Math.round(M ? Math.min(M.b, bps) : bps), scaleResolutionDownBy: M ? Math.max(1, canh / M.h) : 1, maxFramerate: M ? M.f : 30 };
+  if (Object.keys(moi).every(k => e[k] === moi[k])) return;
+  Object.assign(e, moi); s.setParameters(prm).catch(() => {});
+}
+async function chinhHinh(pc, m, tran, bps) {
+  const s = videoSenderOf(pc);
+  if (!s || m.ban || pc.connectionState !== 'connected') return;
+  m.ban = true;
+  try { const so = await doMang(s); if (s.track) datHinh(s, mucTiep(m, tran, so), bps); }
+  catch (e) { console.warn('Chưa đo được mạng:', e); } finally { m.ban = false; }
+}
+// Phần băng thông tải lên của chủ phòng dành cho mỗi học viên, và mức hình cao nhất tương ứng
+const UPLOAD_BUDGET = 12e6;   // ~12 Mbps tổng cho hình
+function phanMoiNguoi() {
+  const bps = Math.max(4e5, UPLOAD_BUDGET / Math.max(1, H.participants.size));
+  return { bps, tran: bps >= 25e5 ? 4 : bps >= 1e6 ? 3 : 2 };
+}
+function nhipHinhChu() {
+  const { bps, tran } = phanMoiNguoi();
+  if (!H.screenStream && H.camOn && H.camTrack) for (const p of H.participants.values()) if (p.call) chinhHinh(p.call.peerConnection, p.hinh ||= hinhMoi(), tran, bps);
+}
+// Lớp ít người thì các em được gửi hình nét hơn; lớp đông mỗi ô nhỏ nên giữ vừa phải để máy giáo viên nhận kịp
+function baoTranHinh() {
+  const n = H.participants.size, muc = n <= 4 ? 4 : n <= 9 ? 3 : 2;
+  for (const p of H.participants.values()) if (p.tranHinh !== muc && p.conn && p.conn.open) { p.tranHinh = muc; sendTo(p, { type: 'hinh', muc }); }
+}
+// Học viên: khi mạng cho phép thì mở camera nét hơn, xuống lại thì trả về cỡ nhỏ cho nhẹ máy. Lúc làm bài kiểm tra giữ mức vừa
+async function nhipHinhHS() {
+  if (!S.call || S.ended || !camIsOk()) return;
+  const m = S.hinh ||= hinhMoi();
+  await chinhHinh(S.call.peerConnection, m, KT.moDe() || KT.dangLam() ? Math.min(2, S.tranHinh) : S.tranHinh, 25e5);
+  const can = Math.max(2, m.muc), t = S.camTrack;
+  if (can === S.capMuc || !t || t.readyState !== 'live') return;
+  S.capMuc = can;
+  await t.applyConstraints(camTheoMuc(can)).catch(e => console.warn('Camera không đổi được độ nét:', e));
+}
 function tuneAllSenders() {
-  const n = Math.max(1, H.participants.size);
-  const cap = H.screenStream ? 2.5e6 : 1.2e6;
-  const videoBps = Math.round(Math.min(cap, Math.max(4e5, UPLOAD_BUDGET / n)));
+  const { bps, tran } = phanMoiNguoi();
   for (const p of H.participants.values()) {
     const pc = p.call && p.call.peerConnection;
     if (!pc) continue;
     for (const s of pc.getSenders()) {
       if (!s.track) continue;
+      if (s.track.kind === 'video') { datHinh(s, H.screenStream ? null : Math.min(tran, (p.hinh ||= hinhMoi()).muc), Math.min(25e5, bps)); continue; }
       const prm = s.getParameters();
       if (!prm.encodings || !prm.encodings.length) continue;   // chưa kết nối xong
       // âm thanh 128 kbps để nhạc/video nghe rõ (mặc định chỉ ~32 kbps)
-      prm.encodings[0].maxBitrate = s.track.kind === 'audio' ? 128000 : videoBps;
+      prm.encodings[0].maxBitrate = 128000;
       s.setParameters(prm).catch(() => {});
     }
   }
+  baoTranHinh();
 }
 
 function attachParticipantStream(p, s) {
@@ -909,8 +1040,8 @@ function removeP(id) {
   if (p.source) { try { p.source.disconnect(); } catch (e) {} }
   if (p.dest) {
     for (const q of H.participants.values()) if (q.source) { try { q.source.disconnect(p.dest); } catch (e) {} }
-    if (H.micSource) { try { H.micSource.disconnect(p.dest); } catch (e) {} }
-    if (H.screenSource) { try { H.screenSource.disconnect(p.dest); } catch (e) {} }
+    if (H.micSource) { try { H.micSource.disconnect(p.loiMic); } catch (e) {} }
+    if (H.screenSource) { try { H.screenSource.disconnect(p.loiMan); } catch (e) {} }
   }
   try { p.call && p.call.close(); } catch (e) {}
   try { p.conn && p.conn.close(); } catch (e) {}
@@ -1189,14 +1320,13 @@ function updateRecButton() {
 }
 
 // Vẽ ảnh vừa khung (contain = thấy đủ, cover = lấp đầy)
-function drawFit(c, v, x, y, w, h, mode, mirror) {
-  const vw = v && v.videoWidth, vh = v && v.videoHeight;
+function drawFit(c, v, x, y, w, h, mode) {
+  const vw = v && (v.videoWidth || v.width), vh = v && (v.videoHeight || v.height);
   if (!vw || !vh) return false;
   const sc = mode === 'contain' ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
   const dw = vw * sc, dh = vh * sc;
   c.save();
   c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, mode === 'cover' ? 14 : 0) : c.rect(x, y, w, h); c.clip();
-  if (mirror) { c.translate(x + w / 2, 0); c.scale(-1, 1); c.translate(-(x + w / 2), 0); }
   c.drawImage(v, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   c.restore();
   return true;
@@ -1225,7 +1355,7 @@ function drawAvatarTile(c, name, x, y, w, h, anh) {
 function drawRecFrame() {
   const c = REC.ctx; if (!c) return;
   c.fillStyle = '#0a0e16'; c.fillRect(0, 0, REC_W, REC_H);
-  const selfVideo = $('selfTile') && $('selfTile').querySelector('video');
+  const selfVideo = FX.canvas;                       // hình thật đang gửi đi, chữ và nền không bị ngược
   const selfOn = H.camOn && !!H.camTrack;
   if (H.screenStream) {
     // Màn hình share chiếm toàn khung + camera chủ phòng ở góc phải dưới
@@ -1233,7 +1363,7 @@ function drawRecFrame() {
     if (selfOn) {
       const pw = Math.round(REC_W * 0.17), ph = Math.round(pw * 9 / 16), px = REC_W - pw - 24, py = REC_H - ph - 24;
       c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(px - 2, py - 2, pw + 4, ph + 4);
-      drawFit(c, selfVideo, px, py, pw, ph, 'cover', true);
+      drawFit(c, selfVideo, px, py, pw, ph, 'cover');
     }
     return;
   }
@@ -1257,7 +1387,7 @@ function drawRecFrame() {
     const rowW = inRow * tw + (inRow - 1) * gap;
     const x = (REC_W - rowW) / 2 + (i % best.cols) * (tw + gap);
     const y = (REC_H - totalH) / 2 + row * (th + gap);
-    if (!(it.on && drawFit(c, it.video, x, y, tw, th, 'cover', true))) drawAvatarTile(c, it.name, x, y, tw, th, it.anh);
+    if (!(it.on && drawFit(c, it.video, x, y, tw, th, 'cover'))) drawAvatarTile(c, it.name, x, y, tw, th, it.anh);
     drawNameTag(c, it.name, x + 12, y + th - 12);
   });
 }
@@ -1403,13 +1533,15 @@ document.addEventListener('fullscreenchange', () => {
      camera tắt giữa chừng thì bị che màn hình + tắt tiếng bài giảng.
    ========================================================= */
 const S = {
+  manh: new Map(), tranHinh: 2, hinh: null, capMuc: 2,      // ảnh đang nhận dở; mức hình cao nhất chủ phòng cho phép; mức đang gửi; mức camera đang mở
   anh: new Map(),                          // mã người trong phòng → ảnh đại diện ('' là chủ phòng)
   sideTab: 'chat', unread: 0,          // cột bên phải: tab đang mở, số tin chưa đọc
   timer: null,
   camTrack: null, micTrack: null, conn: null, call: null, videoSender: null,
   joined: false, ended: false, camOk: false, gateTimer: null,
 };
-const CAM_CONSTRAINTS = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } };
+function camTheoMuc(i) { const M = MUC_HINH[i]; return { width: { ideal: Math.round(M.h * 16 / 9) }, height: { ideal: M.h }, frameRate: { ideal: M.f } }; }
+const CAM_CONSTRAINTS = camTheoMuc(2);         // mở ở mức vừa, mạng tốt thì tự nét lên
 
 async function startStudent() {
   const name = getName('nameInput'); if (!name) return;
@@ -1484,7 +1616,7 @@ function connectToHost() {
       if (pc.connectionState === 'failed') matPhong('Kết nối với chủ phòng bị gián đoạn (mạng chặn kết nối P2P).');
     });
     sendStatus();
-    const anh = anhCuaToi(); if (anh) conn.send({ type: 'avatar', anh });
+    const anh = anhCuaToi(); if (anh) guiAnh(m => conn.send(m), '', anh);
   });
   conn.on('data', studentOnData);
   conn.on('close', () => matPhong('Chủ phòng đã kết thúc buổi học hoặc mất kết nối.'));
@@ -1493,11 +1625,12 @@ function connectToHost() {
 
 function enterStudentView() {
   $('stuCode').textContent = state.code;
-  $('selfView').srcObject = new MediaStream([S.sendTrack]);
+  $('selfView').srcObject = new MediaStream([FX.guong]);
   show('studentView');
   updateStudentMic();
   applyCamGate();
   S.gateTimer = setInterval(applyCamGate, 1000);
+  setInterval(nhipHinhHS, 3000);
   window.addEventListener('pagehide', () => { try { S.conn.send({ type: 'bye' }); } catch (e) {} });      // chỉ báo khi rời thật: lúc trình duyệt hỏi "Rời trang?" em có thể bấm Hủy
 }
 
@@ -1533,11 +1666,13 @@ function studentOnData(d) {
     case 'recording': setStudentRec(!!d.on); break;
     case 'sharing': setSharingLabel(d.on); break;
     case 'roster': renderRoster(d); veNguoiNoi(); break;
-    case 'avatar':
-      if (!anhHopLe(d.anh)) break;
-      S.anh.set(String(d.id || ''), d.anh);
+    case 'avatar': {
+      const khoa = String(d.id || ''), anh = gopAnh(S.manh, khoa, d); if (!anh) break;
+      S.anh.set(khoa, anh);
       if (S.dsPhong) { renderRoster(S.dsPhong); veNguoiNoi(); }
       break;
+    }
+    case 'hinh': S.tranHinh = Math.max(0, Math.min(4, d.muc | 0)); break;
     case 'speaking': S.noi = { host: !!d.host, ids: Array.isArray(d.ids) ? d.ids : [] }; veNguoiNoi(); break;
     case 'mute':
       if (S.micTrack && S.micTrack.enabled) { setMic(false); toast('Chủ phòng đã tắt mic của bạn.'); }
@@ -1633,7 +1768,7 @@ $('camRetry').onclick = async () => {
     const s = await navigator.mediaDevices.getUserMedia({ video: CAM_CONSTRAINTS });
     const t = s.getVideoTracks()[0];
     const old = S.camTrack;
-    S.camTrack = t; hookCamTrack(t);
+    S.camTrack = t; S.capMuc = 2; hookCamTrack(t);
     FX.setRaw(t);                                 // luồng gửi đi giữ nguyên, chỉ đổi nguồn camera
     if (old && old !== t) old.stop();
     applyCamGate();

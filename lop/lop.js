@@ -27,6 +27,7 @@ function h(tag, props, ...kids) {
 const IC = {
   mu: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2.5 9 2.5 12 0v-5M22 10v6"/>',
   hocsinh: '<path d="M4 20V9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M9 4a3 3 0 0 1 6 0M8 21v-6h8v6M9 10h6"/>',
+  but: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
   giaovien: '<path d="M3 4h18v11H3zM8 20l4-5 4 5M7 8h6M7 11h4"/>',
   hop: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   kt: '<path d="M9 3h6v4H9zM15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3M9 14l2 2 4-4"/>',
@@ -76,7 +77,7 @@ const so = g => String(Math.round(Number(g) * 100) / 100).replace('.', ',');
 const MAU = ['#3b62e6', '#11807a', '#b9531c', '#bd3a70', '#7048d6', '#2b8048', '#1c76ad', '#c03d3d'];      // đều đủ đậm để đọc chữ trắng
 const mau = s => MAU[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 9973, 7) % MAU.length];
 const chuDau = s => { const w = s.trim().split(/\s+/); return ((w.length > 1 ? w[w.length - 2][0] : '') + w[w.length - 1][0]).toUpperCase(); };
-const anhHopLe = a => typeof a === 'string' && a.length <= 12000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a);
+const anhHopLe = a => typeof a === 'string' && a.length <= 48000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a);
 const avatar = (s, tron, anh) => h('span', { class: 'av' + (tron ? ' r' : ''), style: 'background:' + mau(s), 'aria-hidden': 'true' },
   anhHopLe(anh) ? h('img', { src: anh, alt: '' }) : chuDau(s));
 const laGV = () => st.cls && st.cls.teacher_id === st.me.id;
@@ -211,7 +212,7 @@ function veDatTen() {
 }
 async function dangXuat() {
   await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap();
-  st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhLuc = 0; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
+  st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhMoc = null; st.anhLuc = 0; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
 }
 
 /* ---------- Ảnh đại diện ---------- */
@@ -228,11 +229,12 @@ async function nenAnh(file) {
     img.src = url;
     await img.decode().catch(() => { throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.'); });
     const canh = Math.min(img.naturalWidth, img.naturalHeight);
-    for (const cx of [160, 128, 96, 64]) {
+    const coMoi = 'gop_y' in st.me, max = coMoi ? 48000 : 12000;                  // database chưa chạy SQL mới thì còn giới hạn cũ
+    for (const cx of coMoi ? [320, 256, 192, 128, 64] : [160, 128, 96, 64]) {
       const c = Object.assign(document.createElement('canvas'), { width: cx, height: cx }), g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, cx, cx); g.imageSmoothingQuality = 'high';
       g.drawImage(img, (img.naturalWidth - canh) / 2, (img.naturalHeight - canh) / 2, canh, canh, 0, 0, cx, cx);
-      for (const q of [.85, .7, .55]) { const a = c.toDataURL('image/jpeg', q); if (anhHopLe(a)) return a; }
+      for (const q of [.88, .78, .65]) { const a = c.toDataURL('image/jpeg', q); if (a.length <= max && anhHopLe(a)) return a; }
     }
     throw new Error('Không nén được ảnh này. Hãy chọn ảnh khác.');
   } finally { URL.revokeObjectURL(url); }
@@ -257,9 +259,50 @@ function hopAnh() {
     h('p', { class: 'muted', style: 'text-align:center;margin-top:12px;font-size:13px' }, 'Ảnh được cắt vuông ở giữa. Giáo viên của bạn và mọi người trong phòng họp sẽ thấy ảnh này.'), err,
     h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu'))));
 }
-// Ảnh của học sinh tải riêng, 5 phút một lần, để trang tự cập nhật mỗi 10 giây không phải tải lại
+/* ---------- Giáo viên tự đổi tên ---------- */
+function hopTen() {
+  const o = h('input', { class: 'field', id: 'tenMoi', maxlength: 50, required: true, autocomplete: 'name', value: st.me.full_name }), err = h('p', { class: 'err', role: 'alert' });
+  const d = hop('Đổi tên của bạn', h('form', { onsubmit: act(async () => {
+    const ten = o.value.replace(/\s+/g, ' ').trim();
+    if (ten.length < 2 || !/\p{L}/u.test(ten)) throw new Error('Tên cần ít nhất 2 ký tự và có chữ cái.');
+    st.me.full_name = await run(sb.rpc('dat_ten', { p_ten: ten })); st.me.da_dat_ten = true;
+    d.close(); await taiLop(); veKhung(); await moLop(st.cls?.id, st.tab, st.bai); toast('Đã đổi tên.');
+  }, err) }, h('label', { class: 'l', for: 'tenMoi' }, 'Tên hiển thị'), o,
+    h('small', { class: 'muted' }, 'Học sinh thấy tên này ở nhóm lớp và trong phòng họp. Đang họp thì tên mới hiện từ cuộc họp sau.'), err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu'))));
+  o.select();
+}
+
+/* ---------- Đóng góp ý kiến ---------- */
+async function hopGopY() {
+  const o = h('textarea', { class: 'field', id: 'gopY', rows: 5, minlength: 5, maxlength: 1500, required: true, placeholder: 'VD: Em muốn xem lại đề sau khi có điểm.' }), err = h('p', { class: 'err', role: 'alert' });
+  const ds = h('div', { id: 'dsGopY' });
+  const ve = async () => {
+    const g = await run(sb.rpc('ds_gop_y'));
+    ds.replaceChildren(...(g.length ? g.map(x => h('div', { class: 'card', 'data-gop-y': x.id }, h('p', { class: 'pre' }, x.noi_dung),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('small', { class: 'muted grow' }, `${x.vai}: ${x.ten}, ${x.email}, ${fmt(x.luc)}`),
+        h('button', { type: 'button', class: 'btn sm', onclick: act(async () => { if (!confirm('Xóa ý kiến này?')) return; await run(sb.rpc('xoa_gop_y', { p_id: x.id })); await ve(); }, err) }, 'Xóa')))) : [h('div', { class: 'empty' }, 'Chưa có ý kiến nào.')]));
+  };
+  if (st.me.is_admin) await ve();
+  const d = hop('Đóng góp ý kiến', h('form', { onsubmit: act(async () => {
+    await run(sb.rpc('gui_gop_y', { p_noi_dung: o.value.trim() })); o.value = '';
+    toast('Đã gửi ý kiến. Cảm ơn bạn!'); if (st.me.is_admin) await ve(); else d.close();
+  }, err) }, h('label', { class: 'l', for: 'gopY' }, 'Bạn muốn Meet Team tốt hơn ở điểm nào?'), o,
+    h('small', { class: 'muted' }, 'Người quản lý trang sẽ thấy tên, Gmail và ý kiến của bạn. Giáo viên và bạn học không thấy.'), err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Gửi'))),
+  st.me.is_admin ? [h('p', { class: 'sec' }, 'Ý kiến đã nhận'), ds] : null);
+  o.focus();
+}
+
+// Ảnh của học sinh tải riêng, 5 phút một lần, và chỉ tải những ảnh vừa đổi
 async function taiAnh() {
   if (!coAnh() || Date.now() - st.anhLuc < 300000) return;
+  if ('gop_y' in st.me) {
+    const ds = await run(sb.from('profiles').select('id,avatar_luc')), cu = st.anhMoc || new Map(), moc = new Map(ds.filter(p => p.avatar_luc).map(p => [p.id, p.avatar_luc]));
+    const doi = [...moc.keys()].filter(id => moc.get(id) !== cu.get(id)), anh = new Map([...st.anh].filter(([id]) => moc.has(id)));
+    for (let i = 0; i < doi.length; i += 50) for (const p of await run(sb.from('profiles').select('id,avatar').in('id', doi.slice(i, i + 50)))) if (p.avatar) anh.set(p.id, p.avatar); else anh.delete(p.id);
+    st.anh = anh; st.anhMoc = moc; st.anhLuc = Date.now(); return;
+  }
   const ds = await run(sb.from('profiles').select('id,avatar'));
   st.anh = new Map(ds.filter(p => p.avatar).map(p => [p.id, p.avatar])); st.anhLuc = Date.now();
 }
@@ -299,8 +342,10 @@ function veKhung() {
       h('div', { class: 'list', id: 'dsLop' }),
       st.me.is_admin ? h('button', { class: 'btn sm', id: 'quanTri', style: 'margin-bottom:12px', onclick: act(hopGiaoVien) }, 'Quản lý giáo viên', h('span', { class: 'num hidden', id: 'soYeuCau' })) : null,
       !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
+      'gop_y' in st.me ? h('button', { class: 'btn sm', id: 'nutGopY', style: 'margin-bottom:12px', onclick: act(hopGopY) }, 'Đóng góp ý kiến') : null,
       h('div', { class: 'me' }, nutAnh(),
-        h('span', { class: 'two' }, h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
+        h('span', { class: 'two' }, st.me.is_teacher && 'gop_y' in st.me ? h('button', { class: 'doiten', id: 'doiTen', title: 'Đổi tên', 'aria-label': 'Đổi tên: ' + st.me.full_name, onclick: hopTen }, h('b', {}, st.me.full_name), ic('but'))
+          : h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
         h('button', { class: 'btn sm', onclick: act(dangXuat) }, 'Thoát')),
       tacGia()),
     h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
@@ -341,7 +386,8 @@ async function veLop() {
       laGV() ? h('button', { class: 'btn sm', onclick: hopSuaLop }, 'Sửa nhóm') : null),
     h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: 'tab' + (st.tab === k ? ' sel' : ''), 'data-tab': k, 'aria-current': st.tab === k ? 'page' : null, onclick: () => moLop(st.cls.id, k) }, ic(k), t,
       k === 'hs' ? h('span', { class: 'num' + (xinCua(st.cls.id).length ? '' : ' hidden'), id: 'soXin' }, xinCua(st.cls.id).length) : null))),
-    than);
+    h('div', { id: 'don' }), than);
+  donCu().catch(e => console.warn('Chưa xem được bài cũ:', e));
   try {
     const el = await veTab();
     if (seq === st.seq) than.replaceChildren(...[el].flat(Infinity).filter(Boolean));     // người dùng chưa chuyển sang trang khác
@@ -421,7 +467,7 @@ function hopSuaLop() {
   }, err) }, h('label', { class: 'l', for: 'tenLop' }, 'Tên nhóm lớp'), ten, err,
     h('div', { class: 'foot' },
       h('button', { type: 'button', class: 'btn danger', style: 'margin-right:auto', onclick: act(async () => {
-        if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài kiểm tra, bài nộp và điểm của nhóm sẽ mất, không khôi phục được.`)) return;
+        if (!confirm(`Xóa nhóm "${c.name}"?\nToàn bộ bài tập, bài kiểm tra, bài nộp và điểm của nhóm sẽ mất, không khôi phục được. Muốn giữ điểm thì bấm Hủy rồi tải bảng điểm trước.`)) return;
         const bai = await run(sb.from('assignments').select('id,files').eq('class_id', c.id));
         await xoaFileBai(bai);
         if (st.coKT) await xoaFile('de-bai', (await run(sb.from('exams').select('questions').eq('class_id', c.id))).flatMap(e => HinhDe.cua(e.questions)).map(path => ({ path })));
@@ -588,7 +634,8 @@ async function veDsBai() {
   const nop = ds.length ? await run(sb.from('submissions').select('id,assignment_id,submitted_at,grade,feedback,graded_at').in('assignment_id', ds.map(b => b.id))) : [];
   const gv = laGV();
   return [
-    gv ? h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'giaoBai', onclick: () => hopBai() }, '+ Giao bài tập')) : null,
+    gv ? h('div', { class: 'row', style: 'margin-bottom:16px' }, h('button', { class: 'btn primary', id: 'giaoBai', onclick: () => hopBai() }, '+ Giao bài tập'), ds.length ? nutBangDiem() : null) : null,
+    ds.length ? donLuuY() : null,
     ...ds.map(b => {
       const cua = nop.filter(s => s.assignment_id === b.id), cho = cua.filter(s => !s.graded_at).length;
       return h('button', { class: 'item', 'data-bai': b.id, onclick: () => moLop(st.cls.id, 'bt', b.id) },
@@ -634,7 +681,7 @@ async function veBai() {
     b.body ? h('p', { class: 'pre', style: 'margin-top:12px' }, b.body) : null, dsFile('de-bai', b.files),
     laGV() ? h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => hopBai(b) }, 'Sửa bài'),
       h('button', { class: 'btn sm danger', onclick: act(async () => {
-        if (!confirm(`Xóa bài "${b.title}"?\nBài nộp và điểm của bài này cũng mất, không khôi phục được.`)) return;
+        if (!confirm(`Xóa bài "${b.title}"?\nBài nộp và điểm của bài này cũng mất, không khôi phục được. Muốn giữ điểm thì bấm Hủy rồi tải bảng điểm trước.`)) return;
         await xoaFileBai([b]);
         await run(sb.from('assignments').delete().eq('id', b.id));
         await moLop(st.cls.id, 'bt');

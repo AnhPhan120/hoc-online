@@ -210,7 +210,20 @@ check((await toi(binh)).full_name === 'Trần Thị Bình B' && (await toi(binh)
 check(/đã nhập họ tên rồi/.test(await datTen(binh, 'Tên Khác')) && (await toi(binh)).full_name === 'Trần Thị Bình B', 'Không đổi được tên lần thứ hai');
 await chan('Bình sửa thẳng tên trong bảng', binh, `update profiles set full_name = 'Tên Khác', name_set = false where id = $1`, [binh]);
 check(await datTen(chi, 'Ý Ê') === 'Ý Ê' && (await toi(an)).da_dat_ten === false, 'Tên chỉ có chữ có dấu vẫn hợp lệ; đặt tên không ảnh hưởng người khác');
-check(/^LỖI Giáo viên/.test(await datTen(minh, 'Tên Khác')), 'Giáo viên không qua bước nhập tên');
+const lopMinh = (await q(minh, `insert into classes (name) values ('Lớp đổi tên') returning id`))[0].id, tenGV = async () => (await db.query('select teacher_name t from classes where id = $1', [lopMinh])).rows[0].t;
+check(await datTen(minh, 'Thầy Minh Toán') === 'Thầy Minh Toán' && await datTen(minh, 'Thầy Minh') === 'Thầy Minh' && await datTen(minh, 'Thầy  Minh Lý') === 'Thầy Minh Lý' && (await toi(minh)).full_name === 'Thầy Minh Lý' && await tenGV() === 'Thầy Minh Lý', 'Giáo viên đổi tên nhiều lần, tên trong nhóm lớp đổi theo');
+check(/^LỖI Họ tên cần/.test(await datTen(minh, '12')) && (await db.query(`select count(*)::int n from classes where teacher_name = 'Thầy Minh Lý' and teacher_id <> $1`, [minh])).rows[0].n === 0, 'Giáo viên đặt tên sai bị từ chối, nhóm của người khác không đổi');
+await datTen(minh, 'Thầy Minh'); await db.query('delete from classes where id = $1', [lopMinh]);
+
+// ---- Đóng góp ý kiến ----
+const gopY = (uid, t) => q(uid, 'select gui_gop_y($1)', [t]).then(() => 'ok', e => 'LỖI ' + e.message);
+await chan('Chưa đăng nhập gửi góp ý', null, `select gui_gop_y('Xin chào mọi người')`); await chan('Tài khoản mạo danh gửi góp ý', gia, `select gui_gop_y('Xin chào mọi người')`);
+check(await gopY(an, '  Em muốn\u202e xem lại đề\n\n\n\n ạ  ') === 'ok' && await gopY(minh, 'Thêm chế độ sáng') === 'ok', 'Học sinh và giáo viên gửi được góp ý');
+check(/5 đến 1500/.test(await gopY(an, ' ab ')) && /5 đến 1500/.test(await gopY(an, 'x'.repeat(1501))) && /5 đến 1500/.test(await gopY(an, null)), 'Góp ý trống, quá ngắn, quá dài: bị từ chối');
+for (let i = 0; i < 4; i++) await gopY(an, 'Ý kiến số ' + i); check(/đã gửi 5 ý kiến/.test(await gopY(an, 'Ý kiến thứ sáu')) && await gopY(binh, 'Bình góp ý') === 'ok', 'Mỗi người tối đa 5 ý kiến một ngày, không ảnh hưởng người khác');
+for (const [t, u] of [['Học sinh', an], ['Giáo viên', minh], ['Người chưa đăng nhập', null]]) { await chan(t + ' xem góp ý', u, 'select * from ds_gop_y()'); await chan(t + ' đọc thẳng bảng góp ý', u, 'select * from private.gop_y'); await chan(t + ' xóa góp ý', u, 'select xoa_gop_y(1)'); }
+const gy = await q(qt, 'select * from ds_gop_y()'); check(gy.length === 7 && gy.at(-1).noi_dung === 'Em muốn xem lại đề\n\n ạ' && gy.at(-1).vai === 'Học sinh' && gy.at(-2).vai === 'Giáo viên', 'Quản trị viên đọc được, chữ đã bỏ ký tự ẩn', gy.at(-1));
+await q(qt, 'select xoa_gop_y($1)', [gy[0].id]); check((await q(qt, 'select * from ds_gop_y()')).length === 6, 'Quản trị viên xóa được góp ý');
 
 // ---- Ảnh đại diện ----
 const ANH = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
@@ -219,7 +232,7 @@ await chan('Chưa đăng nhập đổi ảnh', null, `select dat_anh('${ANH}')`)
 await chan('Tài khoản mạo danh đổi ảnh', gia, `select dat_anh('${ANH}')`);
 check((await toi(an)).anh === null && await datAnh(an, ANH) === 'ok' && (await toi(an)).anh === ANH, 'An đổi được ảnh của mình');
 let anhSai = 0;
-for (const a of ['https://vi-du.com/a.jpg', 'javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html;base64,PGI+', ANH + '") ; x', ANH + '\nx', 'data:image/png;base64,' + 'A'.repeat(12000)])
+for (const a of ['https://vi-du.com/a.jpg', 'javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html;base64,PGI+', ANH + '") ; x', ANH + '\nx', 'data:image/png;base64,' + 'A'.repeat(48000)])
   anhSai += /^LỖI Ảnh không hợp lệ/.test(await datAnh(an, a));
 check(anhSai === 7 && (await toi(an)).anh === ANH, 'Link ngoài, mã độc, SVG, ảnh quá lớn: đều bị từ chối, ảnh cũ giữ nguyên');
 await chan('Bình sửa thẳng ảnh của An', binh, `update profiles set avatar = null where id = $1`, [an]);
