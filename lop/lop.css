@@ -248,3 +248,38 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .nghe audio{display:block;width:100%;margin-top:10px}
 .nghe .lan{margin-top:10px;gap:10px;font-size:14px}
 .nghe .lan .field{width:auto}
+
+/* Trang quản trị */
+.qt .cls .av{background:var(--surface3);color:#a9bbff;font-size:17px}
+.qt .cls.sel .av{background:var(--accent);color:#fff}
+.wrap > h1{font-size:25px;line-height:1.25}
+.qt-phu{margin-top:4px;font-size:13.5px}
+.luoi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.luoi.rong{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.luoi .card{margin:0}
+.so span,.so b,.so small{display:block}
+.so span{font-size:13.5px}
+.so b{font-size:28px;line-height:1.3;font-weight:700}
+.so small,.day small{font-size:12.5px}
+.thanh{height:8px;margin:12px 0 8px;border-radius:99px;background:var(--surface3);overflow:hidden}
+.thanh i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.day.vang .thanh i{background:var(--amber)}.day.do .thanh i{background:var(--red)}
+.day.do small{color:#fca5a5}.day.vang small{color:var(--amber)}
+.an{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#thongBao:empty{display:none}
+#thongBao{max-width:920px;margin:0 auto;padding:20px 28px 0}
+.tbao{display:flex;gap:14px;align-items:flex-start;margin:0;border-color:rgba(91,124,250,.45);background:linear-gradient(120deg,var(--accent-soft),transparent 60%),var(--surface)}
+.tbao > .ic{font-size:20px;color:#a9bbff}
+@media(max-width:760px){#thongBao{padding:14px 16px 0}.qt .cls{min-width:0;flex:none;white-space:nowrap;padding-right:14px}}
+
+/* Tài khoản nhận ủng hộ */
+.taikhoan{margin:0 0 14px;padding:6px 16px}
+.taikhoan p{display:flex;align-items:center;gap:10px;padding:9px 0}
+.taikhoan p + p{border-top:1px solid var(--line)}
+.taikhoan .muted{flex:none;width:104px;font-size:13.5px}
+.taikhoan b{flex:1;min-width:0;overflow-wrap:anywhere}
+.stk{font-size:17px;letter-spacing:.03em;font-variant-numeric:tabular-nums;user-select:all}
+@media(max-width:640px){.taikhoan p{flex-wrap:wrap;gap:2px 10px}.taikhoan .muted{width:100%}}
+.qt form .foot{display:flex;justify-content:flex-end;margin-top:18px}
+.qt .tabs{margin-top:14px}
+@media(max-width:760px){[data-gv] .two b,[data-gv] .two small{white-space:normal;overflow-wrap:anywhere}}

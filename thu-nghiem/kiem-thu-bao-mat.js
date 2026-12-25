@@ -379,5 +379,45 @@ await db.query('update private.kt_thu_ma set luot = luot - 1 where exam_id=$1 an
 check((await vao(an, ex4)).cau.length === 3 && (await q(an, 'select kt_vao($1) j', [ex4]))[0].j.cau.length === 3, 'Đúng mã thì vào được, vào lại không cần mã');
 await q(lan, 'select kt_thu_bai($1)', [ex4]); check(/đã đóng/.test(await loi(an, 'select kt_mo_de($1,$2)', [ex4, mk.ma])), 'Thu bài rồi thì mã hết tác dụng');
 
+// ---- Trang quản trị ----
+{
+const tq = async () => (await q(qt, 'select qt_tong_quan() j'))[0].j, tbao = async uid => (await q(uid, 'select thong_bao() j'))[0].j;
+for (const [t, u] of [['Học sinh', an], ['Giáo viên', lan], ['Người chưa đăng nhập', null]]) {
+  for (const [ten, sql] of [['xem số liệu', 'select qt_tong_quan()'], ['xem danh sách giáo viên', 'select * from qt_giao_vien()'], ['đọc góp ý', 'select * from qt_gop_y()'], ['đánh dấu góp ý', 'select qt_xu_ly_gop_y(1, true)'],
+    ['gửi thông báo', "select qt_dat_thong_bao('Tin giả', 24)"], ['gỡ thông báo', "select qt_dat_thong_bao('', null)"], ['đọc thẳng bảng thông báo', 'select * from private.thong_bao'], ['đọc bảng lần dùng', 'select * from private.lan_dung']]) await chan(t + ' ' + ten, u, sql);
+}
+await chan('Học sinh xem thông báo', an, 'select thong_bao()'); await chan('Chưa đăng nhập xem thông báo', null, 'select thong_bao()');
+const s1 = await tq(), dem1 = async s => Number((await db.query(s)).rows[0].c);
+check(s1.lop === await dem1('select count(*) c from classes') && s1.giao_vien === await dem1('select count(*) c from private.teachers') && s1.hoc_sinh === await dem1('select count(distinct email_key) c from class_members'), 'Số liệu tổng quan khớp với database', s1);
+check(s1.db_mb > 0 && s1.han_db === 500 && s1.han_file === 1024 && s1.giao_vien_dung <= s1.giao_vien && s1.hoc_sinh_dung > 0, 'Có dung lượng và số người dùng trong 7 ngày');
+check(!/an\.nguyen|grade|answers|diem|title/.test(JSON.stringify(s1)), 'Số liệu không kèm tên, bài làm hay điểm');
+const gvs = await q(qt, 'select * from qt_giao_vien()'), glan = gvs.find(g => g.email === 'co.lan@gmail.com');
+check(glan.so_lop === await dem1(`select count(*) c from classes where teacher_id='${lan}'`) && glan.so_hs === await dem1(`select count(distinct m.email_key) c from class_members m join classes c on c.id=m.class_id where c.teacher_id='${lan}'`) && glan.lan_cuoi, 'Đúng số lớp, số học sinh và lần dùng của giáo viên');
+await db.query("update private.lan_dung set luc = now() - interval '3 days' where user_id=$1", [minh]); await q(lan, 'select 1 from profiles');
+check(Date.now() - new Date((await q(qt, 'select * from qt_giao_vien()')).find(g => g.email === 'thay.minh@gmail.com').lan_cuoi) > 2 * 864e5, 'Người khác dùng web không làm đổi lần dùng của giáo viên này');
+await q(minh, 'select vao_he_thong()'); check(Date.now() - new Date((await q(qt, 'select * from qt_giao_vien()')).find(g => g.email === 'thay.minh@gmail.com').lan_cuoi) < 6e4, 'Mở web thì ghi lại lần dùng');
+await db.query('delete from private.gop_y'); await q(chi, "select gui_gop_y('Góp ý để thử đánh dấu')"); await q(minh, "select gui_gop_y('Góp ý thứ hai')");
+let gyA = await q(qt, 'select * from qt_gop_y()'); check(gyA.length === 2 && gyA.every(g => !g.xu_ly_luc) && (await tq()).gop_y === 2, 'Góp ý mới là chưa xử lý');
+await q(qt, 'select qt_xu_ly_gop_y($1, true)', [gyA[0].id]); let gyB = await q(qt, 'select * from qt_gop_y()'); check(gyB[1].id === gyA[0].id && gyB[1].xu_ly_luc && !gyB[0].xu_ly_luc && (await tq()).gop_y === 1, 'Đánh dấu xong thì xuống cuối, số chờ giảm');
+await q(qt, 'select qt_xu_ly_gop_y($1, false)', [gyA[0].id]); check((await tq()).gop_y === 2 && await q(qt, 'select qt_xu_ly_gop_y(999999, true)').then(() => false, e => /không còn/.test(e.message)), 'Bỏ đánh dấu được; góp ý không có thì báo');
+check((await q(qt, 'select * from ds_gop_y()')).length === 2, 'Web bản cũ vẫn đọc được góp ý');
+check(await tbao(lan) === null, 'Chưa có thông báo'); await q(qt, "select qt_dat_thong_bao($1, 24)", ['  Bảo trì\u202e 22 giờ\n\n\n\nXin cảm ơn ']);
+const t1 = await tbao(lan); check(t1.noi_dung === 'Bảo trì 22 giờ\n\nXin cảm ơn' && t1.het_luc && (await tbao(minh)).luc === t1.luc, 'Mọi giáo viên thấy thông báo, chữ được làm sạch', t1);
+await q(qt, "select qt_dat_thong_bao('Tin mới', null)"); const t2 = await tbao(lan); check(t2.noi_dung === 'Tin mới' && t2.het_luc === null && t2.luc !== t1.luc && await dem1('select count(*) c from private.thong_bao') === 1, 'Tin mới thay tin cũ');
+for (const [c, g] of [['x'.repeat(501), 24], ['Tin', 0], ['Tin', 721]]) check(await q(qt, 'select qt_dat_thong_bao($1,$2)', [c, g]).then(() => false, () => true), 'Từ chối tin quá dài hoặc thời gian sai: ' + g);
+await db.query("update private.thong_bao set het_luc = now() - interval '1 minute'"); check(await tbao(lan) === null, 'Hết giờ thì tự ẩn');
+await q(qt, "select qt_dat_thong_bao('Tin nữa', 1)"); await q(qt, "select qt_dat_thong_bao('', null)"); check(await tbao(lan) === null, 'Gỡ thông báo');
+
+// ---- Tài khoản nhận ủng hộ ----
+const datUH = (u, ...p) => kq1(u, 'select qt_dat_ung_ho($1,$2,$3,$4)', p);
+for (const [t, u] of [['Học sinh', an], ['Giáo viên', minh], ['Người chưa đăng nhập', null]]) await chan(t + ' đổi số tài khoản ủng hộ', u, "select qt_dat_ung_ho('', 'X', 'Kẻ xấu', '999999')");
+check(await datUH(qt, QR, ' Ngân hàng\u202e A ', ' NGUYEN  VAN A', '0123 456.789-0') === 'ok', 'Quản trị viên lưu mã QR và tài khoản nhận');
+const uh = await maQR(minh); check(uh.qr === QR && uh.ngan_hang === 'Ngân hàng A' && uh.ten_tk === 'NGUYEN VAN A' && uh.so_tk === '01234567890' && uh.ghi_chu === '', 'Giáo viên thấy đúng tài khoản, số đã bỏ dấu cách, giữ số 0 ở đầu', uh);
+let uhSai = 0; for (const p of [['', '', 'A', ''], ['', '', '', '123456'], ['', '', 'A', '12'], ['', '', 'A', '123<b>456'], ['', '', 'x'.repeat(61), '123456'], ['https://vi-du.com/a.png', '', 'A', '123456']]) uhSai += (await datUH(qt, ...p)) !== 'ok';
+check(uhSai === 6 && (await maQR(minh)).so_tk === '01234567890', 'Thiếu tên hoặc số, số sai dạng, ảnh lạ: bị từ chối, giữ tài khoản cũ');
+await q(qt, 'select dat_ma_qr($1, $2)', [QR, 'ghi chú']); check((await maQR(minh)).so_tk === '01234567890', 'Web bản cũ lưu mã QR không làm mất số tài khoản');
+check(await datUH(qt, '', '', '', '') === 'ok' && (await maQR(minh)).so_tk === '' && (await maQR(minh)).qr === null, 'Xóa hết được');
+}
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

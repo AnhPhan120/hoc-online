@@ -8,7 +8,7 @@ Mọi người dùng chung một link và đăng nhập bằng Gmail. Web tự h
 
 | Vai trò | Làm được gì |
 |---|---|
-| **Quản trị viên** | Cấp và thu hồi quyền giáo viên, và mọi việc của giáo viên |
+| **Quản trị viên** | Xem số liệu của web, cấp và thu hồi quyền giáo viên, đọc góp ý, gửi thông báo cho giáo viên |
 | **Giáo viên** | Tạo nhóm lớp, thêm học sinh, mở cuộc họp, giao bài, chấm bài, cho làm bài kiểm tra |
 | **Học sinh** | Thấy nhóm lớp có mình, tham gia cuộc họp, nộp bài, làm bài kiểm tra, xem điểm của mình |
 
@@ -22,14 +22,26 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 3. Muốn đổi tài khoản thì bấm **Thoát** ở góc dưới bên trái rồi đăng nhập lại.
 
 ### 2. Dành cho quản trị viên
+Tài khoản quản trị có trang riêng gồm 5 mục và không có nhóm lớp. Muốn dạy học thì dùng một Gmail khác có quyền giáo viên. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-quan-tri.sql` trong **SQL Editor** trước.
+
+| Mục | Dùng để |
+|---|---|
+| **Tổng quan** | Xem việc cần xử lý, số giáo viên, học sinh, nhóm lớp, cuộc họp đang mở và dung lượng Supabase |
+| **Giáo viên** | Duyệt yêu cầu, cấp và thu hồi quyền, xem số lớp, số học sinh và lần dùng gần nhất của từng giáo viên |
+| **Góp ý** | Đọc ý kiến, đánh dấu **Đã xử lý** hoặc xóa |
+| **Pro và ủng hộ** | Xem ai đã đăng ký Pro, đổi mã QR và số tài khoản nhận ủng hộ |
+| **Thông báo** | Gửi một tin cho mọi giáo viên, chọn hiện trong bao lâu |
+
+Quản trị viên chỉ thấy số lượng, trang này không có bài làm hay điểm của học sinh.
+
 **Duyệt yêu cầu làm giáo viên**
-1. Khi có người đăng nhập là giáo viên lần đầu, nút **Quản lý giáo viên** ở cột trái hiện số yêu cầu đang chờ.
+1. Khi có người đăng nhập là giáo viên lần đầu, mục **Giáo viên** ở cột trái hiện số yêu cầu đang chờ.
 2. Bấm vào đó, xem kỹ tên và Gmail, rồi bấm **Duyệt** hoặc **Từ chối**. Người bị từ chối gửi lại được sau 24 giờ.
-3. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang lớp học mở.
+3. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang này mở.
 
-**Cấp quyền trước, không cần chờ yêu cầu:** cũng trong bảng đó, nhập Gmail của giáo viên rồi bấm **Cấp quyền**.
+**Cấp quyền trước, không cần chờ yêu cầu:** cũng trong mục **Giáo viên**, nhập Gmail của giáo viên rồi bấm **Cấp quyền**.
 
-**Thu hồi quyền:** cũng trong bảng đó, bấm **Thu hồi quyền** cạnh tên giáo viên. Người này không vào được các nhóm đã tạo nữa, nhưng dữ liệu vẫn còn. Cấp lại quyền là dùng tiếp được.
+**Thu hồi quyền:** cũng trong mục **Giáo viên**, bấm **Thu hồi quyền** cạnh tên giáo viên. Người này không vào được các nhóm đã tạo nữa, nhưng dữ liệu vẫn còn. Cấp lại quyền là dùng tiếp được.
 
 **Bot Telegram báo dung lượng Supabase mỗi ngày** (không bắt buộc, không cần máy chạy liên tục)
 1. Trên Telegram, mở **@BotFather**, gửi `/newbot` rồi đặt tên. BotFather trả về một mã bí mật, không gửi mã này cho ai.
@@ -44,12 +56,14 @@ Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh bá
 2. Trong **Integrations → Vault**, thêm mục tên `telegram_gop_y` và dán mã bí mật của bot mới vào.
 3. Vào **SQL Editor**, dán toàn bộ file `supabase/cap-nhat-gop-y.sql` rồi bấm **Run**. Bot nhắn một tin thử là xong.
 
-Không có bot thì góp ý vẫn được lưu. Bạn xem và xóa ở nút **Đóng góp ý kiến** dưới góc trái.
+Không có bot thì góp ý vẫn được lưu. Bạn xem ở mục **Góp ý**.
 
-**Gói Pro và mã QR ủng hộ** (đang dùng bản cũ thì chạy file `supabase/cap-nhat-pro.sql` trong **SQL Editor** trước)
-- **Tài khoản Pro:** xem tên, Gmail và thời gian của các giáo viên đã đăng ký. Hiện chưa thu tiền.
-- **Ủng hộ nhà phát triển:** bấm **Chọn ảnh QR**, dùng điện thoại quét thử, rồi bấm **Lưu**. Chỉ quản trị viên đổi được mã này.
-- Bấm **Xóa mã QR** rồi **Lưu** thì giáo viên không còn thấy mã, danh sách Pro vẫn giữ nguyên.
+**Mã QR và tài khoản nhận ủng hộ**
+1. Vào mục **Pro và ủng hộ**, bấm **Chọn ảnh QR** rồi dùng điện thoại quét thử.
+2. Nhập **Ngân hàng**, **Tên tài khoản** và **Số tài khoản**, xem lại cho đúng rồi bấm **Lưu**.
+3. Muốn gỡ thì bấm **Xóa mã QR**, xóa chữ trong các ô rồi **Lưu**. Danh sách Pro vẫn giữ nguyên.
+
+**Gửi thông báo cho giáo viên:** vào mục **Thông báo**, viết nội dung, chọn thời gian hiện rồi bấm **Gửi cho giáo viên**. Mỗi lúc chỉ có một tin, tin mới thay tin cũ. Học sinh không thấy.
 
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**
@@ -174,7 +188,7 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 
 **Đổi tên** (chỉ giáo viên): bấm vào tên của bạn ở góc dưới bên trái, nhập tên mới rồi bấm **Lưu**.
 
-**Ủng hộ nhà phát triển** (chỉ giáo viên): bấm nút này ở cột trái để xem mã QR, đăng ký hoặc hủy gói Pro. Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau.
+**Ủng hộ nhà phát triển** (chỉ giáo viên): bấm nút này ở cột trái để xem mã QR, bấm **Sao chép** để lấy số tài khoản, đăng ký hoặc hủy gói Pro. Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau.
 
 **Đóng góp ý kiến:** bấm nút ở góc dưới bên trái, viết ý kiến rồi bấm **Gửi**. Mỗi người gửi được 5 ý kiến một ngày.
 
@@ -188,7 +202,7 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 | Đăng nhập xong không thấy nhóm lớp | Nhập mã lớp học và chờ giáo viên đồng ý. Kiểm tra đúng Gmail đang hiện ở góc dưới bên trái |
 | Nhập mã báo sai | Mã lớp học gồm **7 ký tự**. Mã 6 ký tự là mã phòng họp |
 | Giáo viên lỡ bấm từ chối | Học sinh gửi lại được sau 24 giờ, hoặc giáo viên thêm thẳng bằng Gmail |
-| Giáo viên không thấy nút **+ Tạo nhóm** | Yêu cầu chưa được duyệt. Nhờ quản trị viên xem mục **Quản lý giáo viên** |
+| Giáo viên không thấy nút **+ Tạo nhóm** | Yêu cầu chưa được duyệt. Nhờ quản trị viên xem mục **Giáo viên** |
 | Không thấy nút **Tham gia** | Chờ khoảng 10 giây để trang tự cập nhật, hoặc tải lại trang |
 | Không mở được camera hoặc micro | Bấm biểu tượng bên trái thanh địa chỉ, cho phép Camera và Micro, rồi tải lại trang |
 | Học sinh không nghe tiếng video được chia sẻ | Giáo viên chia sẻ lại và nhớ bật **Chia sẻ âm thanh** |

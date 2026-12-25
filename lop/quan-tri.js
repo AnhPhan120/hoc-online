@@ -1,0 +1,181 @@
+'use strict';
+/* =========================================================
+   TRANG QUẢN TRỊ: tổng quan, giáo viên, góp ý, Pro và ủng hộ, thông báo
+   Chỉ quản trị viên thấy. Quyền do database kiểm tra, trang này chỉ hiển thị.
+   Có số lượng lớp và học sinh, không có bài làm hay điểm.
+   ========================================================= */
+const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['tb', 'Thông báo', 'loa']];
+const QT = { muc: 'tong', seq: 0, so: null, xong: false };
+// Database chưa chạy cap-nhat-quan-tri.sql
+const thieuHam = e => ['PGRST202', '42883'].includes(e && e.code) || /Could not find the function|function .* does not exist/i.test((e && e.message) || '');
+const nhacSQL = () => h('div', { class: 'card don', id: 'canSQL' }, h('b', {}, 'Cần cập nhật database'), h('p', {}, 'Mở Supabase → SQL Editor, dán file supabase/cap-nhat-quan-tri.sql rồi bấm Run. Sau đó tải lại trang này.'));
+const lanCuoi = t => {
+  if (!t) return 'chưa ghi nhận lần dùng nào';
+  const dau = x => new Date(x).setHours(0, 0, 0, 0), n = Math.round((dau(Date.now()) - dau(t)) / 864e5);
+  return n < 1 ? 'dùng hôm nay' : n === 1 ? 'dùng hôm qua' : n < 31 ? `dùng ${n} ngày trước` : 'dùng lần cuối ' + new Date(t).toLocaleDateString('vi-VN');
+};
+const qtDau = (ten, phu) => [h('h1', {}, ten), h('p', { class: 'muted qt-phu' }, phu)];
+
+function veKhungQT() {
+  app.replaceChildren(h('div', { class: 'shell qt' },
+    h('nav', { class: 'nav', 'aria-label': 'Quản trị' }, logo(),
+      h('div', { class: 'row' }, h('h2', {}, 'Quản trị')),
+      h('div', { class: 'list' }, QT_MUC.map(([ma, ten, hinh]) => h('button', { class: 'cls', 'data-muc': ma, onclick: () => moMuc(ma) }, h('span', { class: 'av' }, ic(hinh)), h('b', { class: 'grow' }, ten),
+        ma === 'gv' ? h('span', { class: 'num hidden', id: 'soYeuCau', title: 'Đang chờ duyệt' }) : ma === 'gopy' ? h('span', { class: 'num hidden', id: 'soGopY', title: 'Chưa xử lý' }) : null))),
+      khoiMe(), tacGia()),
+    h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
+  veSoYeuCau(); veSoGopY();
+  return moMuc(QT.muc);
+}
+function moMuc(ma) {
+  QT.muc = QT_MUC.some(m => m[0] === ma) ? ma : 'tong';
+  history.replaceState(null, '', location.pathname + '#qt/' + QT.muc);
+  for (const b of document.querySelectorAll('[data-muc]')) { const chon = b.dataset.muc === QT.muc; b.classList.toggle('sel', chon); if (chon) { b.setAttribute('aria-current', 'page'); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else b.removeAttribute('aria-current'); }
+  noiDung().replaceChildren(h('p', { class: 'center muted' }, 'Đang tải…'));
+  return veMuc();
+}
+async function veMuc() {
+  const seq = ++QT.seq, ma = QT.muc; let el;
+  try { el = await ({ tong: qtTongQuan, gv: qtGiaoVien, gopy: qtGopY, pro: qtPro, tb: qtThongBao })[ma](); }
+  catch (e) {
+    console.warn(e);
+    el = thieuHam(e) ? [qtDau(QT_MUC.find(m => m[0] === ma)[1], ''), nhacSQL()] : [h('div', { class: 'empty' }, h('p', { style: 'margin-bottom:14px' }, loi(e)), h('button', { class: 'btn', onclick: () => moMuc(ma) }, 'Thử lại'))];
+  }
+  if (seq !== QT.seq || !st.me || !noiDung()) return;
+  noiDung().replaceChildren(...[el].flat(Infinity).filter(Boolean));
+}
+function veSoGopY() {
+  const n = QT.so ? QT.so.gop_y : 0, el = document.getElementById('soGopY');
+  if (el) { el.textContent = n; el.classList.toggle('hidden', !n); }
+}
+async function taiSo() { const s = await run(sb.rpc('qt_tong_quan')); if (st.me) { QT.so = s; veSoGopY(); } return s; }
+// Mỗi phút xem lại số liệu. Mục đang có ô nhập thì không vẽ lại, để không mất chữ đang gõ
+setInterval(() => {
+  if (!st.me || !st.me.is_admin || document.hidden || document.querySelector('dialog')) return;
+  (QT.muc === 'tong' ? veMuc() : taiSo()).catch(e => { if (!thieuHam(e)) console.warn('Chưa cập nhật được số liệu:', e); });
+}, 60000);
+
+/* ---------- Tổng quan ---------- */
+async function qtTongQuan() {
+  const [s] = await Promise.all([taiSo(), taiYeuCau()]);
+  const viec = (n, chu, phu, ma) => n > 0 && h('button', { class: 'item', 'data-viec': ma, onclick: () => moMuc(ma) }, h('span', { class: 'num' }, n), h('span', { class: 'two' }, h('b', {}, chu), h('small', {}, phu)), ic('toi'));
+  const o = (nhan, n, phu) => h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, Number(n).toLocaleString('vi-VN')), h('small', { class: 'muted' }, phu));
+  const day = (ten, co, han) => { const p = Math.min(100, co / han * 100), muc = p >= 90 ? ['do', 'Gần đầy'] : p >= 70 ? ['vang', 'Sắp đầy'] : ['', 'Còn rộng'];
+    return h('div', { class: 'card day ' + muc[0] }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ten), h('span', { class: 'muted' }, `${so(co)} / ${han} MB`)),
+      h('div', { class: 'thanh', role: 'meter', 'aria-label': ten, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p) }, h('i', { style: `width:${p > 0 ? Math.max(1, p) : 0}%` })), h('small', { class: 'muted' }, `${muc[1]}, đã dùng ${p > 0 && p < 1 ? 'dưới 1' : Math.round(p)}%`)); };
+  const ds = [viec(s.cho_duyet, 'Giáo viên chờ duyệt', 'Xem và duyệt yêu cầu', 'gv'), viec(s.gop_y, 'Góp ý chưa xử lý', 'Đọc ý kiến của người dùng', 'gopy')].filter(Boolean);
+  return [qtDau('Tổng quan', 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ', tự làm mới mỗi phút.'),
+    h('p', { class: 'sec' }, 'Việc cần xử lý'), ds.length ? ds : h('div', { class: 'card muted', id: 'hetViec' }, 'Không có việc nào đang chờ bạn.'),
+    h('p', { class: 'sec' }, 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, o('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), o('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
+      o('Nhóm lớp', s.lop, 'của mọi giáo viên'), o('Đang họp', s.dang_hop, 'cuộc họp lúc này'), o('Đăng ký Pro', s.pro, 'chưa thu tiền')),
+    h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file))];
+}
+
+/* ---------- Giáo viên: duyệt, cấp, thu hồi quyền ---------- */
+async function qtGiaoVien() {
+  const ds = h('div', { id: 'dsGiaoVien' }), err = h('p', { class: 'err', role: 'alert' }), dem = h('p', { class: 'sec' });
+  const o = h('input', { class: 'field', id: 'emailGV', type: 'email', required: true, placeholder: 'giaovien@gmail.com' });
+  const ve = async () => {
+    const gv = await run(sb.rpc('qt_giao_vien')).catch(e => { if (!thieuHam(e)) throw e; return run(sb.rpc('ds_giao_vien')); });
+    dem.textContent = `Giáo viên đang có quyền (${gv.length})`;
+    ds.replaceChildren(...(gv.length ? gv.map(g => h('div', { class: 'item', 'data-gv': g.email }, avatar(g.full_name || g.email, true),
+      h('span', { class: 'two' }, h('b', {}, g.full_name || g.email), h('small', {}, g.full_name ? g.email : 'Chưa đăng nhập lần nào'),
+        g.full_name && 'so_lop' in g ? h('small', {}, `${g.so_lop} lớp, ${g.so_hs} học sinh, ${lanCuoi(g.lan_cuoi)}`) : null),
+      h('button', { class: 'btn sm', onclick: act(async () => {
+        if (!confirm(`Thu hồi quyền giáo viên của ${g.full_name || g.email}?\nNgười này không vào được các nhóm đã tạo nữa. Dữ liệu vẫn giữ, cấp lại quyền là dùng tiếp được.`)) return;
+        await run(sb.rpc('thu_hoi_giao_vien', { p_email: g.email })); await ve();
+      }, err) }, 'Thu hồi quyền'))) : [h('div', { class: 'empty' }, 'Chưa cấp quyền cho giáo viên nào.')]));
+  };
+  const cho = h('div', { id: 'dsYeuCau' }), tb = h('div', {});
+  const traLoi = (y, dongY) => act(async () => {
+    if (!dongY && !confirm(`Từ chối yêu cầu của ${y.full_name} (${y.email})?`)) return;
+    try { await run(sb.rpc('tra_loi_yeu_cau', { p_email: y.email, p_dong_y: dongY })); }
+    finally { await taiYeuCau(); veCho(); await ve(); }
+    toast(dongY ? `Đã cấp quyền giáo viên cho ${y.full_name}.` : `Đã từ chối yêu cầu của ${y.full_name}.`);
+  }, err);
+  const veCho = () => cho.replaceChildren(...(st.yc.length ? st.yc.map(y => h('div', { class: 'item', 'data-yc': y.email }, avatar(y.full_name, true),
+    h('span', { class: 'two' }, h('b', {}, y.full_name), h('small', {}, y.email), h('small', {}, 'Gửi lúc ' + fmt(y.requested_at))),
+    h('button', { class: 'btn sm', onclick: traLoi(y, false) }, 'Từ chối'),
+    h('button', { class: 'btn sm primary', onclick: traLoi(y, true) }, 'Duyệt'))) : [h('div', { class: 'card muted' }, 'Không có yêu cầu nào đang chờ.')]));
+  const veTB = () => tb.replaceChildren(...(!('Notification' in window) ? [] : Notification.permission === 'default'
+    ? [h('button', { type: 'button', class: 'btn sm', id: 'batTB', onclick: act(async () => { await Notification.requestPermission(); veTB(); }) }, 'Bật thông báo trên máy này')]
+    : [h('small', { class: 'muted' }, Notification.permission === 'granted'
+      ? 'Máy này sẽ hiện thông báo khi có yêu cầu mới, miễn là trang này đang mở.' : 'Trình duyệt đang chặn thông báo của trang này. Bấm biểu tượng bên trái thanh địa chỉ để cho phép.')]));
+  await Promise.all([ve(), taiYeuCau()]);
+  st.veCho = veCho; veCho(); veTB();
+  return [qtDau('Giáo viên', 'Người được cấp quyền sẽ tạo được nhóm lớp.'), h('p', { class: 'sec' }, 'Yêu cầu chờ duyệt'), cho, tb,
+    h('p', { class: 'sec' }, 'Cấp quyền cho người chưa gửi yêu cầu'),
+    h('form', { onsubmit: act(async () => {
+      const e = o.value.trim(); await run(sb.rpc('cap_giao_vien', { p_email: e })); toast('Đã cấp quyền giáo viên cho ' + e + '.'); o.value = ''; await taiYeuCau(); veCho(); await ve();
+    }, err) }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', { class: 'an', for: 'emailGV' }, 'Gmail của giáo viên'), o), h('button', { class: 'btn primary', type: 'submit' }, 'Cấp quyền')), err),
+    dem, ds];
+}
+
+/* ---------- Góp ý ---------- */
+async function qtGopY() {
+  const ds = h('div', { id: 'dsGopY' }), err = h('p', { class: 'err', role: 'alert' }), loc = h('div', { class: 'tabs', role: 'tablist' });
+  let g = [];
+  const tai = async () => {
+    g = await run(sb.rpc('qt_gop_y')).catch(e => { if (!thieuHam(e)) throw e; return run(sb.rpc('ds_gop_y')); });
+    if (QT.so) { QT.so.gop_y = g.filter(x => !x.xu_ly_luc).length; veSoGopY(); }
+  };
+  const the = x => h('div', { class: 'card', 'data-gop-y': x.id }, h('p', { class: 'pre' }, x.noi_dung),
+    h('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' }, h('small', { class: 'muted grow' }, `${x.vai}: ${x.ten}, ${x.email}, ${fmt(x.luc)}`),
+      'xu_ly_luc' in x ? h('button', { class: 'btn sm' + (x.xu_ly_luc ? '' : ' primary'), 'data-xong': '', onclick: act(async () => { await run(sb.rpc('qt_xu_ly_gop_y', { p_id: x.id, p_xong: !x.xu_ly_luc })); await tai(); ve(); }, err) }, x.xu_ly_luc ? 'Chưa xử lý xong' : 'Đã xử lý') : null,
+      h('button', { class: 'btn sm', 'data-xoa': '', onclick: act(async () => { if (!confirm('Xóa ý kiến này? Xóa rồi không lấy lại được.')) return; await run(sb.rpc('xoa_gop_y', { p_id: x.id })); await tai(); ve(); }, err) }, 'Xóa')));
+  const ve = () => {
+    const chia = [g.filter(x => !x.xu_ly_luc), g.filter(x => x.xu_ly_luc)], nay = chia[QT.xong ? 1 : 0];
+    loc.replaceChildren(...['Chưa xử lý', 'Đã xử lý'].map((t, i) => h('button', { class: 'tab' + (QT.xong === !!i ? ' sel' : ''), role: 'tab', 'aria-selected': String(QT.xong === !!i), 'data-loc': i, onclick: () => { QT.xong = !!i; ve(); } }, `${t} (${chia[i].length})`)));
+    ds.replaceChildren(...(nay.length ? nay.map(the) : [h('div', { class: 'empty' }, QT.xong ? 'Chưa có ý kiến nào được đánh dấu đã xử lý.' : 'Không có ý kiến nào đang chờ.')]));
+  };
+  await tai(); ve();
+  return [qtDau('Góp ý', 'Ý kiến của giáo viên và học sinh. Ý kiến mới vẫn được gửi sang Telegram.'), loc, err, ds];
+}
+
+/* ---------- Pro và ủng hộ ---------- */
+async function qtPro() {
+  const [ds, u] = await Promise.all([run(sb.rpc('ds_pro')), run(sb.rpc('ma_qr'))]), xem = h('div', { class: 'maqr', id: 'xemQR' });
+  let qr = qrHopLe(u.qr) ? u.qr : null;
+  const err = h('p', { class: 'err', role: 'alert' }), co = 'so_tk' in u;       // false: database chưa có chỗ lưu tài khoản
+  const oNH = h('input', { class: 'field', id: 'nganHang', maxlength: 60, value: u.ngan_hang || '', placeholder: 'VD: Vietcombank', autocomplete: 'off' });
+  const oTen = h('input', { class: 'field', id: 'tenTK', maxlength: 60, value: u.ten_tk || '', placeholder: 'VD: NGUYEN VAN A', autocomplete: 'off' });
+  const oSo = h('input', { class: 'field', id: 'soTK', maxlength: 40, value: u.so_tk || '', placeholder: 'VD: 0123456789', autocomplete: 'off', spellcheck: 'false' });
+  const xoa = h('button', { type: 'button', class: 'btn sm', id: 'xoaQR', onclick: () => { qr = null; ve(); } }, 'Xóa mã QR');
+  const ve = () => { xem.replaceChildren(qr ? h('img', { src: qr, alt: 'Mã QR ủng hộ nhà phát triển' }) : h('div', { class: 'empty' }, 'Chưa có mã QR. Bấm Chọn ảnh QR để tải lên.')); xoa.classList.toggle('hidden', !qr); };
+  const inp = h('input', { type: 'file', id: 'fileQR', accept: 'image/*', class: 'hidden', onchange: act(async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    qr = await nenQR(f); err.textContent = ''; ve();
+  }, err) });
+  ve();
+  return [qtDau('Pro và ủng hộ', 'Hiện chưa thu tiền. Chỉ bạn thấy danh sách đăng ký.'),
+    h('p', { class: 'sec', id: 'soPro' }, `Tài khoản đăng ký Pro (${ds.length})`),
+    h('div', { id: 'dsPro' }, ds.length ? ds.map(p => h('div', { class: 'item', 'data-pro': p.email }, avatar(p.ten, true),
+      h('span', { class: 'two' }, h('b', {}, p.ten), h('small', {}, p.email), h('small', {}, 'Đăng ký lúc ' + fmt(p.luc))))) : h('div', { class: 'card muted' }, 'Chưa có tài khoản nào đăng ký.')),
+    h('p', { class: 'sec' }, 'Ủng hộ nhà phát triển'),
+    !co ? nhacSQL() : h('form', { class: 'card', id: 'formQR', onsubmit: act(async () => {
+      await run(sb.rpc('qt_dat_ung_ho', { p_qr: qr || '', p_ngan_hang: oNH.value, p_ten: oTen.value, p_so: oSo.value })); toast('Đã lưu.');
+    }, err) }, h('p', { class: 'muted' }, 'Giáo viên thấy mã QR và tài khoản này, sao chép được số tài khoản. Chỉ bạn đổi được.'), xem,
+      h('div', { class: 'row', style: 'justify-content:center' }, h('button', { type: 'button', class: 'btn sm', id: 'chonQR', onclick: () => inp.click() }, 'Chọn ảnh QR'), xoa), inp,
+      h('label', { class: 'l', for: 'nganHang' }, 'Ngân hàng'), oNH, h('label', { class: 'l', for: 'tenTK' }, 'Tên tài khoản'), oTen, h('label', { class: 'l', for: 'soTK' }, 'Số tài khoản'), oSo,
+      h('small', { class: 'muted' }, 'Trước khi lưu, hãy quét thử mã QR và xem lại số tài khoản.'), err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn primary', type: 'submit' }, 'Lưu')))];
+}
+
+/* ---------- Thông báo cho giáo viên ---------- */
+async function qtThongBao() {
+  const t = await run(sb.rpc('thong_bao')), err = h('p', { class: 'err', role: 'alert' });
+  const o = h('textarea', { class: 'field', id: 'chuTB', rows: 4, maxlength: 500, required: true, placeholder: 'VD: Tối nay web bảo trì từ 22 giờ đến 23 giờ.' });
+  const han = h('select', { class: 'field', id: 'hanTB' }, [['24', '1 ngày'], ['72', '3 ngày'], ['168', '7 ngày'], ['', 'Tới khi bạn gỡ']].map(([v, c]) => h('option', { value: v }, c)));
+  return [qtDau('Thông báo', 'Mọi giáo viên thấy tin này ở đầu trang. Học sinh không thấy.'),
+    h('p', { class: 'sec' }, 'Đang hiện'),
+    t ? h('div', { class: 'card', id: 'tbHienTai' }, h('p', { class: 'pre' }, t.noi_dung), h('div', { class: 'row', style: 'margin-top:12px' },
+      h('small', { class: 'muted grow' }, `Gửi lúc ${fmt(t.luc)}. ` + (t.het_luc ? `Tự ẩn lúc ${fmt(t.het_luc)}.` : 'Hiện tới khi bạn gỡ.')),
+      h('button', { class: 'btn sm', id: 'goTB', onclick: act(async () => { if (!confirm('Gỡ thông báo này?')) return; await run(sb.rpc('qt_dat_thong_bao', { p_noi_dung: '', p_gio: null })); toast('Đã gỡ thông báo.'); await veMuc(); }, err) }, 'Gỡ thông báo')))
+      : h('div', { class: 'card muted' }, 'Không có thông báo nào.'),
+    h('p', { class: 'sec' }, t ? 'Gửi tin mới thay tin đang hiện' : 'Gửi thông báo'),
+    h('form', { class: 'card', id: 'formTB', onsubmit: act(async () => {
+      const chu = o.value.trim(); if (!chu) throw new Error('Nhập nội dung thông báo.');
+      await run(sb.rpc('qt_dat_thong_bao', { p_noi_dung: chu, p_gio: han.value ? Number(han.value) : null })); toast('Đã gửi thông báo cho giáo viên.'); await veMuc();
+    }, err) }, h('label', { class: 'l', for: 'chuTB', style: 'margin-top:0' }, 'Nội dung'), o, h('label', { class: 'l', for: 'hanTB' }, 'Hiện trong'), han, err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn primary', type: 'submit' }, 'Gửi cho giáo viên')))];
+}
