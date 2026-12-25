@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node may-chu.js",
-    "test": "node phien-ban.js --xem && node kiem-thu-bao-mat.js"
+    "test": "node phien-ban.js --xem && node kiem-thu-bao-mat.js && node kiem-thu-bot.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
