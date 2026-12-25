@@ -296,35 +296,32 @@ async function hopGopY() {
 
 /* ---------- Gói Pro (chưa thu tiền) ---------- */
 const nutDong = () => h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đóng'));
-// Hai nút ở cột trái. Database chưa chạy SQL mới, hoặc chưa có mã QR, thì nút tương ứng không hiện
+// Nút ở cột trái. Database chưa chạy SQL mới thì không hiện. Lúc này giáo viên đăng ký Pro ngay trong phần ủng hộ, chưa có nút Pro riêng
 async function taiGoi() {
   const id = st.me.id, g = await run(sb.rpc('goi_cua_toi'));
   if (st.me && st.me.id === id) { st.goi = g; veGoi(); }
 }
 function veGoi() {
   const box = document.getElementById('nutGoi'); if (!box || !st.goi) return;
-  const qt = st.me.is_admin;
-  box.replaceChildren(h('button', { class: 'btn sm', id: 'nutPro', onclick: act(hopPro) }, qt ? 'Tài khoản Pro' : 'Gói Pro'),
-    ...(qt || st.goi.ung_ho ? [h('button', { class: 'btn sm', id: 'nutUngHo', onclick: act(hopUngHo) }, 'Ủng hộ nhà phát triển')] : []));
+  box.replaceChildren(...(st.me.is_admin ? [h('button', { class: 'btn sm', id: 'nutPro', onclick: act(hopDsPro) }, 'Tài khoản Pro')] : []),
+    h('button', { class: 'btn sm', id: 'nutUngHo', onclick: act(hopUngHo) }, 'Ủng hộ nhà phát triển'));
 }
-async function hopPro() {
-  if (st.me.is_admin) {
-    const ds = await run(sb.rpc('ds_pro'));
-    hop('Tài khoản đã đăng ký Pro', h('p', { class: 'muted', id: 'soPro', style: 'margin:6px 0 14px' }, `${ds.length} tài khoản. Hiện chưa thu tiền, chỉ bạn thấy danh sách này.`),
-      h('div', { id: 'dsPro' }, ds.length ? ds.map(p => h('div', { class: 'item', 'data-pro': p.email }, avatar(p.ten, true),
-        h('span', { class: 'two' }, h('b', {}, p.ten), h('small', {}, p.email), h('small', {}, 'Đăng ký lúc ' + fmt(p.luc))))) : h('div', { class: 'empty' }, 'Chưa có tài khoản nào đăng ký.')), nutDong());
-    return;
-  }
-  const err = h('p', { class: 'err', role: 'alert' }), khung = h('div', { class: 'card', id: 'khungPro', style: 'margin-top:14px' });
+async function hopDsPro() {
+  const ds = await run(sb.rpc('ds_pro'));
+  hop('Tài khoản đã đăng ký Pro', h('p', { class: 'muted', id: 'soPro', style: 'margin:6px 0 14px' }, `${ds.length} tài khoản. Hiện chưa thu tiền, chỉ bạn thấy danh sách này.`),
+    h('div', { id: 'dsPro' }, ds.length ? ds.map(p => h('div', { class: 'item', 'data-pro': p.email }, avatar(p.ten, true),
+      h('span', { class: 'two' }, h('b', {}, p.ten), h('small', {}, p.email), h('small', {}, 'Đăng ký lúc ' + fmt(p.luc))))) : h('div', { class: 'empty' }, 'Chưa có tài khoản nào đăng ký.')), nutDong());
+}
+function khungPro() {
+  const err = h('p', { class: 'err', role: 'alert' }), khung = h('div', { class: 'card', id: 'khungPro' });
   const ve = () => { const luc = st.goi.pro; khung.replaceChildren(
-    h('p', { style: 'margin-bottom:12px' }, luc ? `Bạn đã đăng ký Pro lúc ${fmt(luc)}.` : 'Đăng ký trước để nhà phát triển biết bạn quan tâm tới Pro.'),
+    h('p', {}, luc ? `Bạn đã đăng ký Pro lúc ${fmt(luc)}.` : 'Đăng ký trước để nhà phát triển biết bạn quan tâm tới gói Pro sau này.'),
+    h('p', { class: 'muted', style: 'margin:6px 0 12px;font-size:13px' }, 'Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau. Người quản lý trang sẽ thấy tên, Gmail và lúc bạn đăng ký.'),
     h('button', { type: 'button', class: 'btn' + (luc ? ' sm' : ' primary'), id: luc ? 'huyPro' : 'dangKyPro', onclick: act(async () => {
       if (luc && !confirm('Hủy đăng ký Pro?')) return;
       st.goi.pro = await run(sb.rpc('dang_ky_pro', { p_bat: !luc })); err.textContent = ''; ve(); toast(luc ? 'Đã hủy đăng ký Pro.' : 'Đã đăng ký Pro. Cảm ơn bạn!');
-    }, err) }, luc ? 'Hủy đăng ký' : 'Đăng ký Pro')); };
-  st.goi = await run(sb.rpc('goi_cua_toi')); ve();
-  hop('Gói Pro', h('p', { class: 'muted', style: 'margin-top:6px' }, 'Hiện chưa thu tiền. Đăng ký hay không thì các chức năng đang có vẫn như nhau.'), khung,
-    h('small', { class: 'muted' }, 'Người quản lý trang sẽ thấy tên, Gmail và lúc bạn đăng ký.'), err, nutDong());
+    }, err) }, luc ? 'Hủy đăng ký' : 'Đăng ký Pro'), err); };
+  ve(); return khung;
 }
 
 /* ---------- Ủng hộ nhà phát triển bằng mã QR ---------- */
@@ -350,24 +347,25 @@ async function hopUngHo() {
   let qr = qrHopLe(u.qr) ? u.qr : null;
   const veQR = trong => xem.replaceChildren(qr ? h('img', { src: qr, alt: 'Mã QR ủng hộ nhà phát triển' }) : h('div', { class: 'empty' }, trong));
   if (!st.me.is_admin) {
-    veQR('Nhà phát triển chưa đăng mã QR.');
+    st.goi = await run(sb.rpc('goi_cua_toi')); veQR('Nhà phát triển chưa đăng mã QR.');
     hop('Ủng hộ nhà phát triển', h('p', { class: 'muted', style: 'margin-top:6px' }, 'Nếu Meet Team giúp ích cho bạn, bạn có thể ủng hộ bằng mã QR. Việc này hoàn toàn tự nguyện.'), xem,
       qr && u.ghi_chu ? h('p', { class: 'ghiqr' }, u.ghi_chu) : null,
-      qr ? h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn sm', id: 'taiQR', href: qr, download: 'ung-ho-meet-team.' + (qr.startsWith('data:image/png') ? 'png' : 'jpg') }, 'Tải ảnh QR')) : null, nutDong());
+      qr ? h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn sm', id: 'taiQR', href: qr, download: 'ung-ho-meet-team.' + (qr.startsWith('data:image/png') ? 'png' : 'jpg') }, 'Tải ảnh QR')) : null,
+      h('p', { class: 'sec' }, 'Gói Pro'), khungPro(), nutDong());
     return;
   }
   const err = h('p', { class: 'err', role: 'alert' }), ghi = h('input', { class: 'field', id: 'ghiQR', maxlength: 120, value: u.ghi_chu, placeholder: 'VD: Tên ngân hàng, tên người nhận' });
   const xoa = h('button', { type: 'button', class: 'btn sm', id: 'xoaQR', onclick: () => { qr = null; ve(); } }, 'Xóa mã QR');
-  const ve = () => { veQR('Chưa có mã QR nên giáo viên chưa thấy nút ủng hộ.'); xoa.classList.toggle('hidden', !qr); };
+  const ve = () => { veQR('Chưa có mã QR. Bấm Chọn ảnh QR để tải lên.'); xoa.classList.toggle('hidden', !qr); };
   const inp = h('input', { type: 'file', id: 'fileQR', accept: 'image/*', class: 'hidden', onchange: act(async () => {
     const f = inp.files[0]; inp.value = ''; if (!f) return;
     qr = await nenQR(f); err.textContent = ''; ve();
   }, err) });
   ve();
   const d = hop('Ủng hộ nhà phát triển', h('form', { onsubmit: act(async () => {
-    await run(sb.rpc('dat_ma_qr', { p_qr: qr || '', p_ghi_chu: ghi.value.trim() })); st.goi.ung_ho = !!qr;
-    d.close(); toast(qr ? 'Đã lưu mã QR.' : 'Đã xóa mã QR. Giáo viên không còn thấy nút ủng hộ.');
-  }, err) }, h('p', { class: 'muted', style: 'margin-top:6px' }, 'Giáo viên thấy mã QR này, chỉ bạn đổi được. Xóa mã thì nút ủng hộ của giáo viên cũng ẩn đi.'), xem,
+    await run(sb.rpc('dat_ma_qr', { p_qr: qr || '', p_ghi_chu: ghi.value.trim() }));
+    d.close(); toast(qr ? 'Đã lưu mã QR.' : 'Đã xóa mã QR.');
+  }, err) }, h('p', { class: 'muted', style: 'margin-top:6px' }, 'Giáo viên thấy mã QR này, chỉ bạn đổi được.'), xem,
     h('div', { class: 'row', style: 'justify-content:center' }, h('button', { type: 'button', class: 'btn sm', id: 'chonQR', onclick: () => inp.click() }, 'Chọn ảnh QR'), xoa), inp,
     h('label', { class: 'l', for: 'ghiQR' }, 'Dòng ghi dưới mã QR (không bắt buộc)'), ghi,
     h('small', { class: 'muted' }, 'Hãy dùng điện thoại quét thử mã ở trên trước khi lưu.'), err,

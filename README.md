@@ -49,7 +49,7 @@ Không có bot thì góp ý vẫn được lưu. Bạn xem và xóa ở nút **�
 **Gói Pro và mã QR ủng hộ** (đang dùng bản cũ thì chạy file `supabase/cap-nhat-pro.sql` trong **SQL Editor** trước)
 - **Tài khoản Pro:** xem tên, Gmail và thời gian của các giáo viên đã đăng ký. Hiện chưa thu tiền.
 - **Ủng hộ nhà phát triển:** bấm **Chọn ảnh QR**, dùng điện thoại quét thử, rồi bấm **Lưu**. Chỉ quản trị viên đổi được mã này.
-- Muốn bỏ phần ủng hộ thì bấm **Xóa mã QR** rồi **Lưu**. Giáo viên không còn thấy nút đó, danh sách Pro vẫn giữ nguyên.
+- Bấm **Xóa mã QR** rồi **Lưu** thì giáo viên không còn thấy mã, danh sách Pro vẫn giữ nguyên.
 
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**
@@ -172,7 +172,7 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 
 **Đổi tên** (chỉ giáo viên): bấm vào tên của bạn ở góc dưới bên trái, nhập tên mới rồi bấm **Lưu**.
 
-**Gói Pro** (chỉ giáo viên): bấm nút **Gói Pro** ở cột trái để đăng ký hoặc hủy. Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau.
+**Ủng hộ nhà phát triển** (chỉ giáo viên): bấm nút này ở cột trái để xem mã QR, đăng ký hoặc hủy gói Pro. Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau.
 
 **Đóng góp ý kiến:** bấm nút ở góc dưới bên trái, viết ý kiến rồi bấm **Gửi**. Mỗi người gửi được 5 ý kiến một ngày.
 

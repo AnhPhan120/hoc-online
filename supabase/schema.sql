@@ -650,7 +650,7 @@ begin
   return query select p.full_name, p.email, d.luc from private.dang_ky_pro d join public.profiles p on p.id = d.user_id order by d.luc desc, p.email;
 end $$;
 
--- ---------- Ủng hộ nhà phát triển bằng mã QR: chỉ quản trị viên đổi được. Chưa có mã thì giáo viên không thấy nút ----------
+-- ---------- Ủng hộ nhà phát triển bằng mã QR: chỉ quản trị viên đổi được, giáo viên chỉ xem ----------
 create table if not exists private.ung_ho (
   mot     boolean primary key default true check (mot),            -- chỉ có một dòng
   qr      text,
@@ -676,7 +676,7 @@ begin
     on conflict (mot) do update set qr = excluded.qr, ghi_chu = excluded.ghi_chu, luc = now();
 end $$;
 
--- Web hỏi sau khi giáo viên đăng nhập: đã đăng ký Pro chưa, có mã QR để hiện nút ủng hộ không
+-- Web hỏi sau khi giáo viên đăng nhập: đã đăng ký Pro chưa, đã có mã QR chưa
 create or replace function public.goi_cua_toi() returns json
 language plpgsql stable security definer set search_path = '' as $$
 begin
