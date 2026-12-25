@@ -39,7 +39,7 @@ function ic(ten) {
   el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[ten]}</svg>`;
   return el;
 }
-const logo = () => h('div', { class: 'logo' }, ic('mu'), 'Lớp Học P2P');
+const logo = () => h('div', { class: 'logo' }, ic('mu'), 'Meet Team');
 const tacGia = () => h('p', { class: 'tacgia' }, 'Được phát triển bởi ', h('b', {}, 'Anh Phan'));
 let toastT;
 function toast(t) {
@@ -82,10 +82,33 @@ const avatar = (s, tron, anh) => h('span', { class: 'av' + (tron ? ' r' : ''), s
 const laGV = () => st.cls && st.cls.teacher_id === st.me.id;
 
 /* ---------- File ---------- */
+/* Nén ảnh chụp trước khi lưu: cạnh ngắn còn tối đa 1500 điểm ảnh (trang A4 vẫn đọc rõ chữ viết tay), lưu JPEG.
+   Tính theo cạnh ngắn để ảnh chụp màn hình dài không bị bóp nhỏ chữ. Không nén được, hoặc nén xong không nhỏ hơn, thì giữ file gốc */
+const ANH_NEN = /^image\/(jpeg|png|webp|bmp|avif|heic|heif)$/i, ANH_NHO = 300 * 1024, ANH_DICH = 450 * 1024, ANH_DIEM = 16e6;
+// Mỗi tấm ảnh chọn từ máy tối đa 10 MB, tính theo ảnh gốc
+const MAX_ANH = 10 * 1024 * 1024, anhQuaTo = f => f.size > MAX_ANH && (/^image\//i.test(f.type) || /\.(?:jpe?g|png|webp|heic|heif|bmp|gif|avif|tiff?)$/i.test(f.name));
+const chuQuaTo = ds => `Ảnh ${ds.map(f => `"${f.name}" (${size(f.size)})`).join(', ')} quá nặng. Mỗi ảnh tối đa 10 MB.`;
+async function nenFile(f) {
+  if (!ANH_NEN.test(f.type) || f.size <= ANH_NHO) return f;
+  const url = URL.createObjectURL(f), img = new Image(), c = document.createElement('canvas');
+  try {
+    img.src = url; await img.decode();                                    // trình duyệt tự xoay ảnh theo hướng cầm điện thoại
+    const w = img.naturalWidth, h = img.naturalHeight, z = Math.min(1, 1500 / Math.min(w, h), Math.sqrt(ANH_DIEM / (w * h)));
+    c.width = Math.max(1, Math.round(w * z)); c.height = Math.max(1, Math.round(h * z));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    let b = null;
+    for (const q of [.8, .7, .6]) { b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); if (!b || b.size <= ANH_DICH) break; }
+    if (!b || b.type !== 'image/jpeg' || b.size >= f.size * .9) return f;
+    return new File([b], (f.name.replace(/\.[^.]*$/, '') || 'anh') + '.jpg', { type: 'image/jpeg' });
+  } catch (e) { console.warn('Không nén được ảnh, giữ file gốc:', e); return f; }
+  finally { URL.revokeObjectURL(url); c.width = c.height = 0; }           // trả bộ nhớ ngay, điện thoại yếu không bị đầy
+}
 async function taiLen(bucket, prefix, files) {
   const xong = [];
   try {
-    for (const f of files) {
+    for (const goc of files) {
+      const f = await nenFile(goc);
+      if (f.size > MAX_FILE) throw new Error(`"${goc.name}" lớn hơn 20 MB nên không gửi được.`);
       const ext = (f.name.match(/\.([A-Za-z0-9]{1,8})$/) || [])[1];
       const path = prefix + crypto.randomUUID() + (ext ? '.' + ext.toLowerCase() : '');
       await run(sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' }));
@@ -115,7 +138,9 @@ function chonFile(cu) {
     h('span', { class: 'n' }, f.name), h('small', { class: 'muted' }, size(f.size || 0)),
     h('button', { type: 'button', 'aria-label': 'Bỏ file ' + f.name, onclick: () => { ds.splice(ds.indexOf(f), 1); ve(); } }, '✕')))));
   const inp = h('input', { type: 'file', multiple: true, class: 'hidden', onchange: () => {
+    const to = [...inp.files].filter(anhQuaTo); if (to.length) toast(chuQuaTo(to));
     for (const f of inp.files) {
+      if (to.includes(f)) continue;
       if (f.size > MAX_FILE) toast(`"${f.name}" lớn hơn 20 MB nên không thêm được.`);
       else if (giu.length + moi.length >= MAX_FILES) { toast(`Tối đa ${MAX_FILES} file.`); break; }
       else moi.push(f);
@@ -197,6 +222,7 @@ const nutAnh = () => coAnh()
   : avatar(st.me.full_name, true);
 // Cắt vuông ở giữa, thu nhỏ và nén tới khi đủ nhỏ. Vẽ lại qua canvas nên thông tin kèm trong ảnh (vị trí chụp...) cũng bị bỏ
 async function nenAnh(file) {
+  if (anhQuaTo(file)) throw new Error(chuQuaTo([file]));
   const img = new Image(), url = URL.createObjectURL(file);
   try {
     img.src = url;
@@ -639,7 +665,7 @@ async function veNopBai(b) {
   }, err) }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Bài làm của bạn'), nhanBai(b, s)),
     s ? h('p', { class: 'muted' }, 'Nộp lúc ' + fmt(s.submitted_at) + '. Bạn sửa và nộp lại được cho tới khi giáo viên chấm.') : null,
     s && s.feedback ? h('p', { class: 'pre', style: 'margin-top:8px;color:var(--amber)' }, 'Giáo viên nhắn: ' + s.feedback) : null,
-    h('label', { class: 'l', for: 'baiLam' }, 'Bài làm'), nd, h('label', { class: 'l' }, 'File bài làm (tối đa 20 MB mỗi file)'), cf.el, err,
+    h('label', { class: 'l', for: 'baiLam' }, 'Bài làm'), nd, h('label', { class: 'l' }, 'File bài làm (ảnh tối đa 10 MB, file khác tối đa 20 MB)'), cf.el, err,
     h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn primary', type: 'submit' }, s ? 'Nộp lại' : 'Nộp bài'),
       h('small', { class: 'muted' }, 'Chỉ bạn và giáo viên xem được bài này.')))];
 }

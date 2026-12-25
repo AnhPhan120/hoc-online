@@ -396,7 +396,7 @@ const PAGE = new URLSearchParams(location.search).has('chu-tri') ? 'host' : 'stu
 const daDangNhap = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
 if (!daDangNhap || (PAGE === 'host' && !new URLSearchParams(location.search).get('lop'))) location.replace('../');
 $('lobby').classList.add(PAGE === 'host' ? 'page-host' : 'page-student');
-document.title = PAGE === 'host' ? 'Lớp học P2P – Chủ trì' : 'Lớp học P2P – Học viên';
+document.title = PAGE === 'host' ? 'Meet Team – Chủ trì' : 'Meet Team – Học viên';
 const hashCode = PAGE === 'host' ? '' : location.hash.replace('#', '').trim().toUpperCase();
 if (hashCode) $('codeInput').value = hashCode;
 // Mở bằng link mời → màn hình "Tham gia lớp học", hỏi tên ngay

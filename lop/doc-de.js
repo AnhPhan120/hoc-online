@@ -632,6 +632,7 @@ const DocDe = (() => {
     const files = Array.isArray(chon) ? chon : [chon], file = files[0], laAnh = files.every(LA_ANH);
     if (files.length > 1 && !laAnh) throw new Error('Mỗi lần chọn một file Word hoặc PDF. Riêng ảnh thì chọn được nhiều ảnh cùng lúc.');
     if (files.length > 20) throw new Error('Mỗi lần chọn tối đa 20 ảnh.');
+    if (laAnh && files.some(f => f.size > 10 * 1048576)) throw new Error('Ảnh quá nặng. Mỗi ảnh tối đa 10 MB.');
     if (files.some(f => f.size > 20 * 1048576)) throw new Error('File lớn quá 20 MB.');
     const buf = await file.arrayBuffer(), dau = String.fromCharCode(...new Uint8Array(buf.slice(0, 1024))); let ds, quet = false, pdf = null;
     if (laAnh) { pdf = await docAnh(files, bao); ({ ds, quet } = pdf); }

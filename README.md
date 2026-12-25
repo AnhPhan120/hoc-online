@@ -1,4 +1,4 @@
-# Học Online – lớp học trực tuyến theo nhóm
+# Meet Team – lớp học trực tuyến theo nhóm
 
 Trang web quản lý nhóm lớp, họp trực tuyến có camera, giao bài, chấm bài và kiểm tra, chạy ngay trên trình duyệt.
 
@@ -126,7 +126,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 
 **Nộp bài**
 1. Vào tab **Bài tập**, bấm vào bài cần làm.
-2. Viết bài vào ô **Bài làm** hoặc thêm file (tối đa 10 file, mỗi file 20 MB), rồi bấm **Nộp bài**.
+2. Viết bài vào ô **Bài làm** hoặc thêm file (tối đa 10 file; mỗi ảnh 10 MB, file khác 20 MB), rồi bấm **Nộp bài**. Ảnh chụp được tự nén cho nhẹ, chữ vẫn đọc rõ.
 3. Bạn sửa và bấm **Nộp lại** được cho tới khi giáo viên chấm. Nộp sau hạn sẽ ghi "Nộp trễ".
 4. Chấm xong, điểm và nhận xét hiện ngay trong bài đó. Chỉ bạn và giáo viên xem được bài của bạn.
 

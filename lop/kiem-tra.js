@@ -63,6 +63,7 @@ const ktTachHinh = c => { const q = HinhDe.tach(c.hoi), da = (c.da || []).map(Hi
 const ktHinhMoi = blob => blob ? { blob, url: URL.createObjectURL(blob) } : null;
 const ktAnh = (g, mota) => g.url ? h('img', { class: 'hinh-de', src: g.url, alt: mota }) : HinhDe.the(sb, g.path, mota);
 async function ktThuNho(f) {                                       // ảnh giáo viên chọn: thu nhỏ tối đa 1200 điểm ảnh rồi mới lưu
+  if (anhQuaTo(f)) throw new Error(chuQuaTo([f]));
   let a; try { a = await createImageBitmap(f); } catch { throw new Error('Không mở được ảnh này. Hãy dùng ảnh JPG hoặc PNG.'); }
   const z = Math.min(1, 1200 / Math.max(a.width, a.height)), k = h('canvas'); k.width = Math.max(1, Math.round(a.width * z)); k.height = Math.max(1, Math.round(a.height * z)); const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, k.width, k.height); a.close();
   return ktHinhMoi(await new Promise(r => k.toBlob(r, 'image/webp', .88)));

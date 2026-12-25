@@ -1,5 +1,5 @@
 -- =====================================================================
---  LỚP HỌC P2P – cơ sở dữ liệu cho phần nhóm lớp, cuộc họp và bài tập
+--  MEET TEAM – cơ sở dữ liệu cho phần nhóm lớp, cuộc họp và bài tập
 --  Cách dùng: Supabase → SQL Editor → New query → dán TOÀN BỘ file → Run.
 --  Chạy lại nhiều lần không mất dữ liệu.
 --
