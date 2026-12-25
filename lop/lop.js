@@ -28,6 +28,7 @@ const IC = {
   mu: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2.5 9 2.5 12 0v-5M22 10v6"/>',
   hocsinh: '<path d="M4 20V9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M9 4a3 3 0 0 1 6 0M8 21v-6h8v6M9 10h6"/>',
   but: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
+  khoa: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   giaovien: '<path d="M3 4h18v11H3zM8 20l4-5 4 5M7 8h6M7 11h4"/>',
   hop: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   kt: '<path d="M9 3h6v4H9zM15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3M9 14l2 2 4-4"/>',
@@ -163,7 +164,9 @@ const nutHuy = () => h('button', { type: 'button', class: 'btn', onclick: e => e
 
 /* ---------- Đăng nhập ---------- */
 const XIN_GV = 'lophoc-xin-gv';                          // nhớ lựa chọn trong lúc chuyển sang trang Google rồi quay lại
-async function dangNhap(gv) {
+const VAO_QT = 'lophoc-vao-qt';                          // đang đăng nhập bằng lối của nhà phát triển
+async function dangNhap(gv, qt) {
+  if (qt) sessionStorage.setItem(VAO_QT, '1'); else sessionStorage.removeItem(VAO_QT);
   if (gv) sessionStorage.setItem(XIN_GV, '1'); else sessionStorage.removeItem(XIN_GV);
   await run(sb.auth.signInWithOAuth({ provider: 'google',
     options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
@@ -172,21 +175,35 @@ async function xinLamGV() {
   await run(sb.rpc('xin_lam_giao_vien'));
   st.me = await run(sb.rpc('vao_he_thong'));
 }
-function veDangNhap(msg) {
-  const err = h('p', { class: 'err', role: 'alert' }, msg || '');
-  const vai = (id, gv, hinh, ten, phu) => h('button', { class: 'vai', id, onclick: act(() => dangNhap(gv), err) },
-    h('span', { class: 'hinh' }, ic(hinh)), h('span', { class: 'chu' }, h('b', {}, ten), h('small', {}, phu)), ic('toi'));
+function khungDangNhap(...kids) {
   app.replaceChildren(h('div', { class: 'cua' },
     h('section', { class: 'gioithieu' }, logo(),
       h('h1', {}, 'Vào lớp, họp trực tuyến và nộp bài ở cùng một chỗ'),
       h('img', { src: 'lop/minh-hoa.svg', width: 760, height: 500, alt: 'Phòng học trực tuyến: giáo viên giảng bài trên bảng, ba học sinh theo dõi' })),
-    h('section', { class: 'vaocua' }, h('div', { class: 'trong' },
+    h('section', { class: 'vaocua' }, h('div', { class: 'trong' }, ...kids),
+      h('footer', {}, tacGia(), h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
+}
+function veDangNhap(msg) {
+  const err = h('p', { class: 'err', role: 'alert' }, msg || '');
+  const vai = (id, gv, hinh, ten, phu) => h('button', { class: 'vai', id, onclick: act(() => dangNhap(gv), err) },
+    h('span', { class: 'hinh' }, ic(hinh)), h('span', { class: 'chu' }, h('b', {}, ten), h('small', {}, phu)), ic('toi'));
+  khungDangNhap(
       h('h2', {}, 'Đăng nhập'),
       h('p', { class: 'muted' }, 'Dùng tài khoản Google (Gmail) của bạn.'),
       vai('dangNhap', false, 'hocsinh', 'Đăng nhập là học sinh', 'Lần đầu: đăng nhập xong thì nhập mã lớp học giáo viên gửi.'),
       vai('dangNhapGV', true, 'giaovien', 'Đăng nhập là giáo viên', 'Lần đầu cần quản trị viên duyệt, yêu cầu được gửi tự động.'),
-      err),
-      h('footer', {}, tacGia(), h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
+      err);
+  app.querySelector('.tacgia b').onclick = () => veDangNhapQT();      // lối vào ẩn: bấm vào tên người phát triển
+}
+// Trang này chỉ là lối vào riêng. Quyền quản trị do máy chủ quyết định, Gmail khác đăng nhập ở đây thì bị đăng xuất ngay
+function veDangNhapQT(msg) {
+  const err = h('p', { class: 'err', role: 'alert' }, msg || '');
+  khungDangNhap(
+    h('h2', {}, 'Đăng nhập nhà phát triển'),
+    h('p', { class: 'muted' }, 'Chỉ Gmail quản trị viên vào được.'),
+    h('button', { class: 'vai', id: 'dangNhapQT', onclick: act(() => dangNhap(false, true), err) },
+      h('span', { class: 'hinh' }, ic('khoa')), h('span', { class: 'chu' }, h('b', {}, 'Đăng nhập bằng Google'), h('small', {}, 'Chọn đúng Gmail quản trị viên.')), ic('toi')),
+    err, h('button', { class: 'btn', id: 'veDangNhapThuong', style: 'margin-top:18px', onclick: () => veDangNhap() }, 'Quay lại'));
 }
 
 /* ---------- Họ tên: học sinh nhập một lần duy nhất, ở lần đăng nhập đầu tiên ---------- */
@@ -879,8 +896,13 @@ async function vaoTrang() {
   const loiVe = new URLSearchParams(location.search).get('error_description');
   try {
     const { session } = await run(sb.auth.getSession());
-    if (!session) return veDangNhap(loiVe ? 'Đăng nhập chưa thành công: ' + loiVe : '');
+    const qt = sessionStorage.getItem(VAO_QT); sessionStorage.removeItem(VAO_QT);
+    if (!session) return (qt ? veDangNhapQT : veDangNhap)(loiVe ? 'Đăng nhập chưa thành công: ' + loiVe : '');
     st.me = await run(sb.rpc('vao_he_thong'));
+    if (qt && !st.me.is_admin) {
+      st.me = null; await sb.auth.signOut({ scope: 'local' });
+      return veDangNhapQT('Gmail này không phải tài khoản quản trị viên.');
+    }
     if (sessionStorage.getItem(XIN_GV)) {
       sessionStorage.removeItem(XIN_GV);
       if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
