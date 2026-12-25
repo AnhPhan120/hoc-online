@@ -443,7 +443,7 @@ $('nameInput').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (/^[A-Za-z0-9]{6}$/.test($('codeInput').value.trim())) startStudent(); else $('codeInput').focus();
 });
-/* ---------- Phòng họp: chỉ mở từ trang nhóm lớp (link duy nhất .../hoc-online/) ----------
+/* ---------- Phòng họp: chỉ mở từ trang nhóm lớp (link duy nhất của web) ----------
    Giáo viên: phong/?chu-tri&ngay&lop=<mã nhóm>&ten=<tên buổi học>     Học sinh: phong/?ngay#MÃPHÒNG
    "ngay" = tạo/vào phòng luôn, dùng một lần rồi bỏ khỏi địa chỉ để F5 hay nút Back không tự tạo phòng, tự bật camera.
    Chưa đăng nhập, hoặc mở phòng mà không thuộc nhóm nào → đưa về trang chính.              */

@@ -2,7 +2,7 @@
 
 Trang web quản lý nhóm lớp, họp trực tuyến có camera, giao bài, chấm bài và kiểm tra, chạy ngay trên trình duyệt.
 
-**Dùng tại: https://anhphan120.github.io/hoc-online/**
+**Dùng tại: https://meetteam.pages.dev/**
 
 Mọi người dùng chung một link và đăng nhập bằng Gmail. Web tự hiện đúng phần của từng người.
 
@@ -17,7 +17,7 @@ Mọi người dùng chung một link và đăng nhập bằng Gmail. Web tự h
 Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 ### 1. Đăng nhập
-1. Mở https://anhphan120.github.io/hoc-online/
+1. Mở https://meetteam.pages.dev/
 2. Bấm **Đăng nhập là học sinh** hoặc **Đăng nhập là giáo viên**, rồi chọn Gmail của bạn. Google có thể ghi "tiếp tục đến …supabase.co", đó là nơi lưu dữ liệu của web.
 3. Muốn đổi tài khoản thì bấm **Thoát** ở góc dưới bên trái rồi đăng nhập lại.
 
@@ -194,7 +194,7 @@ Trong giờ học, em nào rời tab phòng họp quá 1 giây thì máy bạn k
 5. Lỡ mất mạng hoặc đóng trang thì vào lại tab **Kiểm tra**, bấm **Vào làm tiếp**. Câu đã trả lời vẫn còn, đồng hồ vẫn chạy.
 6. Khi giáo viên công bố, điểm và đáp án hiện ở tab **Kiểm tra**.
 
-Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trước lúc bạn bắt đầu. Xem [chính sách quyền riêng tư](https://anhphan120.github.io/hoc-online/quyen-rieng-tu/).
+Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trước lúc bạn bắt đầu. Xem [chính sách quyền riêng tư](https://meetteam.pages.dev/quyen-rieng-tu/).
 
 **Đổi ảnh đại diện** (giáo viên cũng làm như vậy): bấm vào ảnh tròn cạnh tên bạn ở góc dưới bên trái, bấm **Chọn ảnh** rồi **Lưu**. Đổi lại lúc nào cũng được, trong phòng họp thì ảnh mới hiện ở lần vào sau.
 
@@ -226,10 +226,10 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 - Đáp án của bài kiểm tra không gửi tới máy học sinh trước khi giáo viên công bố điểm.
 - Quy tắc nằm trong cơ sở dữ liệu (`supabase/schema.sql`), không phải chỉ ẩn trên giao diện.
 - Hình ảnh, âm thanh và tin nhắn trong phòng họp truyền giữa các máy, web không lưu lại.
-- Xem thêm: [Chính sách quyền riêng tư](https://anhphan120.github.io/hoc-online/quyen-rieng-tu/).
+- Xem thêm: [Chính sách quyền riêng tư](https://meetteam.pages.dev/quyen-rieng-tu/).
 
 ## Công nghệ
-HTML và JavaScript thuần, không cần bước build. GitHub Pages phục vụ nhánh `main`.
+HTML và JavaScript thuần, không cần bước build. Cloudflare Pages phục vụ nhánh `main`, link cũ trên GitHub Pages vẫn chạy trong thời gian chuyển.
 Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền và giám sát kiểm tra dùng MediaPipe, chạy ngay trên máy người dùng. Đọc đề PDF và ảnh dùng pdf.js và Tesseract.js, cũng chạy trên máy giáo viên. Công thức toán dùng KaTeX và MathLive.
 
 | Thư mục | Nội dung |

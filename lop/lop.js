@@ -179,12 +179,15 @@ async function xinLamGV() {
   await run(sb.rpc('xin_lam_giao_vien'));
   st.me = await run(sb.rpc('vao_he_thong'));
 }
+// Link cũ vẫn chạy trong thời gian chuyển, chỉ báo địa chỉ mới
+const LINK_MOI = 'https://meetteam.pages.dev/', LINK_CU = /\.github\.io$/;
+const nhacLink = () => LINK_CU.test(location.hostname) ? h('div', { class: 'card tbao linkmoi' }, ic('loa'), h('div', { class: 'grow' }, h('b', {}, 'Meet Team có link mới'), h('p', {}, 'Từ nay hãy dùng ', h('a', { href: LINK_MOI }, 'meetteam.pages.dev'), '. Lớp và bài vẫn giữ nguyên.'))) : null;
 function khungDangNhap(...kids) {
   app.replaceChildren(h('div', { class: 'cua' },
     h('section', { class: 'gioithieu' }, logo(),
       h('h1', {}, 'Vào lớp, họp trực tuyến và nộp bài ở cùng một chỗ'),
       h('img', { src: 'lop/minh-hoa.svg', width: 760, height: 500, alt: 'Phòng học trực tuyến: giáo viên giảng bài trên bảng, ba học sinh theo dõi' })),
-    h('section', { class: 'vaocua' }, h('div', { class: 'trong' }, ...kids),
+    h('section', { class: 'vaocua' }, h('div', { class: 'trong' }, nhacLink(), ...kids),
       h('footer', {}, tacGia(), h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 function veDangNhap(msg) {
@@ -195,7 +198,7 @@ function veDangNhap(msg) {
       h('h2', {}, 'Đăng nhập'),
       h('p', { class: 'muted' }, 'Dùng tài khoản Google (Gmail) của bạn.'),
       vai('dangNhap', false, 'hocsinh', 'Đăng nhập là học sinh', 'Lần đầu: đăng nhập xong thì nhập mã lớp học giáo viên gửi.'),
-      vai('dangNhapGV', true, 'giaovien', 'Đăng nhập là giáo viên', 'Lần đầu cần quản trị viên duyệt, yêu cầu được gửi tự động.'),
+      vai('dangNhapGV', true, 'giaovien', 'Đăng nhập là giáo viên', 'Lần đầu: điền thông tin rồi chờ admin phê duyệt.'),
       err);
   app.querySelector('.tacgia b').onclick = () => veDangNhapQT();      // lối vào ẩn: bấm vào tên người phát triển
 }
@@ -432,7 +435,7 @@ function veKhung() {
       st.me.is_teacher ? h('div', { class: 'nutgoi', id: 'nutGoi' }) : null,
       khoiMe(),
       tacGia()),
-    h('main', { class: 'main' }, h('div', { class: 'bao' }, nhacHoSo()), h('div', { class: 'bao', id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
+    h('main', { class: 'main' }, h('div', { class: 'bao' }, nhacLink(), nhacHoSo()), h('div', { class: 'bao', id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
   veNav(); veSoYeuCau(); veThongBao();
   taiThongBao().catch(e => console.warn('Chưa xem được thông báo:', e));
   if (st.goi) veGoi(); else if (st.me.is_teacher) taiGoi().catch(e => console.warn('Chưa có phần Pro và ủng hộ:', e));

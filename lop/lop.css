@@ -309,3 +309,6 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .two small.hs{color:var(--text);white-space:normal}
 .two small.thieu{color:var(--amber);white-space:normal}
 @media(max-width:760px){.nutyc{width:100%}}
+.linkmoi{margin-bottom:18px}
+.bao .linkmoi:not(:last-child){margin-bottom:12px}
+.bao .linkmoi:last-child{margin-bottom:0}
