@@ -230,6 +230,8 @@ function veDatTen() {
     h('p', { class: 'muted' }, 'Giáo viên thấy tên này khi điểm danh, họp và chấm bài.'),
     h('label', { class: 'l', for: 'hoTen', style: 'text-align:left' }, 'Họ và tên'), o,
     h('small', {}, 'Bạn chỉ nhập một lần và không tự đổi được, hãy kiểm tra kỹ.'),
+    st.me.la_hoc_sinh === false ? h('small', { id: 'luuYHS' }, 'Bấm Tiếp tục là đăng ký học sinh, Gmail này sẽ không đăng ký giáo viên được nữa. ',
+      st.me.xin_lai_luc ? null : h('a', { href: '#', id: 'laGiaoVien', onclick: e => { e.preventDefault(); sessionStorage.setItem(XIN_GV, '1'); st.boQuaHoSo = false; act(vaoTrang, err)(); } }, 'Tôi là giáo viên')) : null,
     h('button', { class: 'btn primary', type: 'submit', style: 'width:100%;margin-top:18px;padding:12px' }, 'Tiếp tục'), err,
     h('small', {}, st.me.email + ' · ', h('a', { href: '#', id: 'doiTk', onclick: e => { e.preventDefault(); act(dangXuat, err)(); } }, 'Dùng Gmail khác')))));
   o.focus();
@@ -864,6 +866,8 @@ async function vaoTrang() {
       st.me = null; await sb.auth.signOut({ scope: 'local' });
       return veDangNhapQT('Gmail này không phải tài khoản quản trị viên.');
     }
+    const hsXin = sessionStorage.getItem(XIN_GV) && st.me.la_hoc_sinh;      // học sinh bấm nhầm lối giáo viên
+    if (hsXin) sessionStorage.removeItem(XIN_GV);
     if (sessionStorage.getItem(XIN_GV) && 'ho_so_gv' in st.me) {      // form hồ sơ do vaoTrang mở, chưa gửi xong thì tải lại trang vẫn còn
       if (st.me.is_teacher || st.me.yeu_cau_gv === 'cho') sessionStorage.removeItem(XIN_GV);
       else if (st.me.xin_lai_luc) { sessionStorage.removeItem(XIN_GV); toast(`Yêu cầu trước đã bị từ chối. Bạn đăng ký lại được từ ${fmt(st.me.xin_lai_luc)}.`); }
@@ -872,5 +876,6 @@ async function vaoTrang() {
       if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
     }
     await vaoTrang();
+    if (hsXin) hopLaHocSinh();
   } catch (e) { console.warn(e); st.me = null; veDangNhap(loi(e)); }
 })();

@@ -9,7 +9,7 @@ const nenBang = f => nenAnhVua(f, bangHopLe, [1600, 1300, 1000, 800], 'Không n�
 
 // Database cũ chưa có hồ sơ (không trả về ho_so_gv) thì giữ cách gửi yêu cầu như trước
 function canHoSo(m) {
-  if (!('ho_so_gv' in m) || m.is_teacher) return false;
+  if (!('ho_so_gv' in m) || m.is_teacher || m.la_hoc_sinh) return false;
   if (m.yeu_cau_gv === 'bo_sung') return !st.boQuaHoSo;
   if (m.yeu_cau_gv === 'cho') return !m.ho_so_gv;
   return !!sessionStorage.getItem(XIN_GV) && !m.xin_lai_luc;
@@ -58,6 +58,14 @@ async function veHoSoGV() {
     h('small', {}, 'Chỉ quản trị viên xem được số điện thoại và bằng cấp. Không được duyệt thì các thông tin này bị xóa.'),
     h('small', { class: 'loira' }, laCu ? thoat('Để sau', vaoTrang, 'hoSoSau') : thoat('Tôi là học sinh', () => { sessionStorage.removeItem(XIN_GV); st.boQuaHoSo = true; return vaoTrang(); }, 'laHocSinh'), ' · ', thoat('Dùng Gmail khác', dangXuat)))));
   if (!boSung) ten.focus();
+}
+// Database quyết định ai là học sinh, trang chỉ báo lý do và cho đổi Gmail
+function hopLaHocSinh() {
+  const err = h('p', { class: 'err', role: 'alert' });
+  hop('Không đăng ký giáo viên được', h('p', { id: 'laHS', style: 'margin:10px 0 8px' }, 'Gmail này đã đăng ký là học sinh.'),
+    h('p', { class: 'muted' }, `${st.me.email} vẫn dùng như học sinh bình thường. Muốn đăng ký giáo viên, hãy dùng Gmail khác.`), err,
+    h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', id: 'gmailKhac', onclick: act(async e => { const d = document.querySelector('dialog'); await dangXuat(); if (d) d.close(); }, err) }, 'Dùng Gmail khác'),
+      h('button', { type: 'button', class: 'btn primary', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đã hiểu')));
 }
 function hopHoanTat() {
   hop('Đăng ký hoàn tất', h('p', { id: 'hoanTat', style: 'margin:10px 0 8px' }, 'Vui lòng chờ admin phê duyệt.'),

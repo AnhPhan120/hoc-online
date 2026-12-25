@@ -38,7 +38,8 @@ Quản trị viên chỉ thấy số lượng, trang này không có bài làm h
 1. Khi có người đăng nhập là giáo viên lần đầu, mục **Giáo viên** ở cột trái hiện số yêu cầu đang chờ.
 2. Bấm vào đó, xem họ tên, Gmail, số điện thoại, môn dạy và ảnh bằng cấp nếu có, rồi bấm **Duyệt** hoặc **Từ chối**. Người bị từ chối gửi lại được sau 24 giờ, số điện thoại và bằng cấp đã gửi bị xóa.
 3. Cần xem bằng cấp mà người đó chưa gửi thì bấm **Yêu cầu bằng cấp**. Người đó sẽ thấy trang gửi ảnh, gửi xong thì yêu cầu hiện lại.
-4. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang này mở.
+4. Gmail đã đăng ký là học sinh (đã nhập họ tên học sinh hoặc đã xin vào lớp) thì không đăng ký giáo viên được. Nếu giáo viên bấm nhầm, bạn vẫn cấp quyền được bằng cách nhập Gmail như bên dưới. Đang dùng bản cũ thì chạy thêm file `supabase/cap-nhat-hoc-sinh.sql`.
+5. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang này mở.
 
 **Cấp quyền trước, không cần chờ yêu cầu:** cũng trong mục **Giáo viên**, nhập Gmail của giáo viên rồi bấm **Cấp quyền**.
 

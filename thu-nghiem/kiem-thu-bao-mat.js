@@ -398,6 +398,26 @@ await db.query('update private.kt_thu_ma set luot = luot - 1 where exam_id=$1 an
 check((await vao(an, ex4)).cau.length === 3 && (await q(an, 'select kt_vao($1) j', [ex4]))[0].j.cau.length === 3, 'Đúng mã thì vào được, vào lại không cần mã');
 await q(lan, 'select kt_thu_bai($1)', [ex4]); check(/đã đóng/.test(await loi(an, 'select kt_mo_de($1,$2)', [ex4, mk.ma])), 'Thu bài rồi thì mã hết tác dụng');
 
+// ---- Đã là học sinh thì không tự đăng ký giáo viên được ----
+{
+const moi = async (so, ten) => { const id = '00000000-0000-4000-8000-0000000001' + so, email = ten + '@gmail.com'; await db.query('insert into auth.users values ($1,$2)', [id, email]); await db.query('insert into auth.identities values ($1,$2,$3)', [id, 'google', { email, full_name: 'Tên Google' }]); await q(id, 'select vao_he_thong()'); return id; };
+const laHS = async u => (await q(u, 'select vao_he_thong() j'))[0].j.la_hoc_sinh, chanHS = r => /đã đăng ký là học sinh/.test(r), sach = async (...u) => { await db.query('delete from auth.users where id = any($1)', [u]).catch(async () => { await db.query('delete from auth.identities where user_id = any($1)', [u]); await db.query('delete from auth.users where id = any($1)', [u]); }); };
+const [a, b, c, d] = [await moi('a1', 'hs.moi'), await moi('a2', 'hs.lop'), await moi('a3', 'gv.moi'), await moi('a4', 'gv.nham')];
+const ma = (await db.query('select code from classes where id=$1', [l1.id])).rows[0].code;
+check(await laHS(a) === false, 'Mới đăng nhập, chưa làm gì: chưa tính là học sinh');
+await q(a, "select dat_ten('Trần Văn Mới')"); check(await laHS(a) === true && chanHS(await hsTot(a)) && chanHS(await loiCua(a, 'select xin_lam_giao_vien()')) && await trangThai(a) === null, 'Đã nhập tên học sinh: không đăng ký giáo viên được');
+check((await db.query('select 1 from private.ho_so_gv where user_id=$1', [a])).rows.length === 0, 'Bị chặn thì không lưu số điện thoại');
+await q(b, 'select xin_vao_lop($1)', [ma]); check(await laHS(b) === true && chanHS(await hsTot(b)), 'Đã xin vào lớp: không đăng ký giáo viên được');
+await db.query("delete from private.join_requests where email='hs.lop@gmail.com'"); check(chanHS(await hsTot(b)), 'Rời lớp rồi vẫn không đăng ký được');
+check(await hsTot(c) === 'cho' && await laHS(c) === false, 'Người mới đăng ký giáo viên bình thường'); await q(c, 'select xin_vao_lop($1)', [ma]); check(await laHS(c) === false, 'Đang chờ duyệt giáo viên thì không bị ghi thành học sinh');
+await q(qt, "select tra_loi_yeu_cau('gv.moi@gmail.com', true)"); check(await vai(c) && await laHS(c) === false, 'Duyệt được bình thường');
+await db.query("insert into private.teacher_requests (email_key,email,full_name) values (private.email_key('hs.moi@gmail.com'),'hs.moi@gmail.com','Mới')"); check(/đã đăng ký là học sinh/.test(await loiCua(qt, "select tra_loi_yeu_cau('hs.moi@gmail.com', true)")) && !(await vai(a)), 'Yêu cầu cũ của học sinh: không duyệt được'); await q(qt, "select tra_loi_yeu_cau('hs.moi@gmail.com', false)"); check(await trangThai(a) === 'tu_choi', 'Từ chối yêu cầu cũ của học sinh được');
+await q(d, "select dat_ten('Cô Bấm Nhầm')"); await q(qt, "select cap_giao_vien('gv.nham@gmail.com')"); check(await vai(d) && await laHS(d) === false && await hs(d, 'Cô Bấm Nhầm', '0912345670', ['Toán'], []) === 'da_co', 'Bấm nhầm: quản trị viên tự cấp quyền thì vẫn dùng được');
+await q(lan, 'select xin_vao_lop($1)', ['ZZZZZZ']).catch(() => 0); await q(minh, 'select xin_vao_lop($1)', [ma]); check((await db.query('select 1 from private.hoc_sinh where user_id=$1', [minh])).rows.length === 0, 'Giáo viên xin vào lớp khác không bị ghi thành học sinh'); await db.query("delete from private.join_requests where email in ('thay.minh@gmail.com','gv.moi@gmail.com')");
+for (const [t, s] of [['tự xóa dấu học sinh', 'delete from private.hoc_sinh'], ['đọc bảng học sinh', 'select * from private.hoc_sinh'], ['gọi thẳng hàm ghi', 'select private.ghi_hoc_sinh()']]) { await chan('Học sinh ' + t, a, s); await chan('Chưa đăng nhập ' + t, null, s); }
+await db.query("delete from private.teachers where email in ('gv.moi@gmail.com','gv.nham@gmail.com')"); await db.query("delete from private.teacher_requests where email='hs.moi@gmail.com'"); await sach(a, b, c, d);
+}
+
 // ---- Trang quản trị ----
 {
 const tq = async () => (await q(qt, 'select qt_tong_quan() j'))[0].j, tbao = async uid => (await q(uid, 'select thong_bao() j'))[0].j;

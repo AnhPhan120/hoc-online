@@ -144,6 +144,27 @@ revoke all on private.ho_so_gv from public, anon, authenticated;
 alter table private.teacher_requests drop constraint if exists teacher_requests_status_check;
 alter table private.teacher_requests add constraint teacher_requests_status_check check (status in ('cho', 'tu_choi', 'bo_sung'));
 
+-- Tài khoản đã đăng ký là học sinh (nhập họ tên học sinh hoặc xin vào lớp) thì không tự đăng ký giáo viên được nữa
+do $$ begin
+  if to_regclass('private.hoc_sinh') is null then
+    create table private.hoc_sinh (
+      user_id uuid primary key references public.profiles (id) on delete cascade,
+      luc     timestamptz not null default now()
+    );
+    -- học sinh có từ trước: chỉ xét một lần lúc tạo bảng. Bỏ qua giáo viên, quản trị viên và người từng có lớp riêng
+    insert into private.hoc_sinh (user_id) select p.id from public.profiles p
+      where not exists (select 1 from private.teachers t where t.email_key = p.email_key)
+        and not exists (select 1 from private.admins a where a.email_key = p.email_key)
+        and not exists (select 1 from public.classes c where c.teacher_id = p.id)
+        and (exists (select 1 from public.class_members m where m.email_key = p.email_key)
+          or exists (select 1 from private.join_requests j where j.email_key = p.email_key)
+          or (p.name_set and not exists (select 1 from private.ho_so_gv g where g.user_id = p.id)
+                         and not exists (select 1 from private.teacher_requests r where r.email_key = p.email_key)));
+  end if;
+end $$;
+alter table private.hoc_sinh enable row level security;
+revoke all on private.hoc_sinh from public, anon, authenticated;
+
 -- ---------- Hàm kiểm tra quyền (đặt ở schema private, web không gọi trực tiếp được) ----------
 -- Chỉ tin email do Google xác nhận, không tin email người dùng tự khai.
 create or replace function private.my_key() returns text
@@ -395,6 +416,15 @@ grant insert (class_id, title, body, files, due_at), update (title, body, files,
 grant insert (assignment_id, note, files), update (note, files) on public.submissions to authenticated;
 
 -- ---------- Hàm web được gọi ----------
+-- Ghi tài khoản đang đăng nhập là học sinh. Giáo viên, quản trị viên và người đang chờ duyệt giáo viên thì không ghi
+create or replace function private.ghi_hoc_sinh() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.is_teacher() or private.is_admin() or exists (select 1 from private.teacher_requests r where r.email_key = private.my_key() and r.status in ('cho', 'bo_sung')) then return; end if;
+  insert into private.hoc_sinh (user_id) select p.id from public.profiles p where p.id = auth.uid() on conflict do nothing;
+end $$;
+revoke all on function private.ghi_hoc_sinh() from public, anon, authenticated;
+
 -- Gọi sau khi đăng nhập: lưu tên từ tài khoản Google và cho biết có phải giáo viên không
 create or replace function public.vao_he_thong() returns json
 language plpgsql security definer set search_path = '' as $$
@@ -412,6 +442,7 @@ begin
     returning full_name, name_set, avatar into n, d, a;
   return json_build_object('id', auth.uid(), 'email', e, 'full_name', n, 'da_dat_ten', d, 'anh', a, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(), 'gop_y', true,
     'ho_so_gv', exists (select 1 from private.ho_so_gv g where g.user_id = auth.uid()),
+    'la_hoc_sinh', not private.is_teacher() and exists (select 1 from private.hoc_sinh x where x.user_id = auth.uid()),
     'xin_lai_luc', (select r.decided_at + interval '24 hours' from private.teacher_requests r where r.email_key = private.email_key(e) and r.status = 'tu_choi' and r.decided_at > now() - interval '24 hours'),
     'yeu_cau_gv', (select r.status from private.teacher_requests r where r.email_key = private.email_key(e)));
 end $$;
@@ -434,6 +465,7 @@ begin
   if gv then
     update public.classes set teacher_name = n where teacher_id = auth.uid();
     update private.teacher_requests set full_name = n where email_key = k;
+  else perform private.ghi_hoc_sinh();
   end if;
   return n;
 end $$;
@@ -484,6 +516,7 @@ begin
   select * into p from public.profiles where id = auth.uid();
   if k is null or p.id is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
   if private.is_teacher() then return 'da_co'; end if;
+  if exists (select 1 from private.hoc_sinh x where x.user_id = p.id) then raise exception 'Gmail này đã đăng ký là học sinh nên không đăng ký giáo viên được. Hãy dùng Gmail khác.'; end if;
   if exists (select 1 from private.teacher_requests r
              where r.email_key = k and r.status = 'tu_choi' and r.decided_at > now() - interval '24 hours') then
     raise exception 'Yêu cầu trước đã bị từ chối. Bạn gửi lại được sau 24 giờ.';
@@ -517,6 +550,7 @@ begin
     raise exception 'Yêu cầu này không còn nữa';
   end if;
   if p_dong_y then
+    if exists (select 1 from private.hoc_sinh x where x.user_id = u) then raise exception 'Gmail này đã đăng ký là học sinh nên không duyệt được. Hãy bấm Từ chối.'; end if;
     if not exists (select 1 from private.ho_so_gv g where g.user_id = u) then raise exception 'Người này chưa gửi thông tin giáo viên nên chưa duyệt được'; end if;
     perform public.cap_giao_vien(p_email);
     update private.ho_so_gv set xac_minh_luc = case when cardinality(bang) > 0 then now() end where user_id = u;
@@ -548,6 +582,7 @@ begin
     on conflict (class_id, email_key) do update set email = excluded.email, full_name = excluded.full_name,
       status = 'cho', requested_at = now(), decided_at = null
       where private.join_requests.status = 'tu_choi';
+  perform private.ghi_hoc_sinh();
   return json_build_object('trang_thai', 'cho', 'ten', c.name);
 end $$;
 
@@ -616,6 +651,7 @@ begin
   select * into p from public.profiles where id = auth.uid() for update;
   if k is null or p.id is null then raise exception 'Hãy đăng nhập bằng tài khoản Google'; end if;
   if private.is_admin() then return 'da_co'; end if;
+  if not gv and exists (select 1 from private.hoc_sinh x where x.user_id = p.id) then raise exception 'Gmail này đã đăng ký là học sinh nên không đăng ký giáo viên được. Hãy dùng Gmail khác.'; end if;
   tt := (select r.status from private.teacher_requests r where r.email_key = k);
   if exists (select 1 from private.ho_so_gv g where g.user_id = p.id) and (gv or tt = 'cho') then raise exception 'Bạn đã gửi thông tin này rồi.'; end if;
   if char_length(ten) > 50 or ten !~ '^\S+( \S+)+$' or ten ~ '[0-9<>@]' then raise exception 'Hãy nhập đủ họ và tên thật, tối đa 50 ký tự.'; end if;
