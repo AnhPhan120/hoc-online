@@ -98,7 +98,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 4. Nhập điểm từ 0 đến 10 và nhận xét, bấm **Lưu điểm**. Nếu cần làm lại, ghi điều cần sửa vào ô **Nhận xét** rồi bấm **Trả bài để sửa lại**.
 
 **Cho lớp làm bài kiểm tra**
-1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh**, xem phần dưới. Đề có nhiều phần hoặc có phần nghe thì xem **Chia phần và phần nghe**.
+1. Vào tab **Kiểm tra**, bấm **+ Soạn đề**. Nhập tên bài, số phút, rồi thêm câu trắc nghiệm hoặc tự luận. Câu trắc nghiệm nhớ chọn chấm tròn ở đáp án đúng. Bấm **Lưu đề**. Có sẵn đề thì dùng **Tải đề từ file hoặc ảnh bằng AI**, xem phần dưới. Đề có nhiều phần hoặc có phần nghe thì xem **Chia phần và phần nghe**.
 2. Tới giờ, mở cuộc họp, bấm nút vàng **Kiểm tra** ở thanh dưới, rồi bấm **Bắt đầu** ở đề cần dùng. Đề hiện ngay trên máy các em trong phòng.
 3. Trong lúc làm, cột bên phải cho biết ai đã nộp và ai cần xem lại. Bấm **+ 5 phút** để thêm giờ cho cả lớp, hoặc **Thu bài ngay**. Hết giờ thì bài tự nộp.
 4. Trong giờ kiểm tra chỉ bạn nhắn được để thông báo cho cả lớp. Em nào cần hỏi thì bật mic.
@@ -109,7 +109,7 @@ Ai đang nói thì khung của người đó sáng viền xanh lá.
 - **Công thức**: bấm nút để thêm phân số, căn, số mũ, hệ phương trình… rồi bấm **Chèn**. Trong ô sẽ thấy đoạn mã nằm giữa `\(` và `\)`, học sinh thì thấy công thức như ở dòng xem trước ngay bên dưới. Bấm vào công thức ở dòng xem trước để sửa.
 - Câu tự luận chỉ gồm câu hỏi và ô để học sinh gõ câu trả lời. Bạn chấm điểm từng câu sau khi học sinh nộp bài.
 
-**Tải đề từ file hoặc ảnh:** trong trang soạn đề, bấm **Tải đề từ file hoặc ảnh**, chọn file Word (.docx), PDF hoặc ảnh. Máy tự tách từng câu, bạn xem lại rồi bấm **Lưu đề**.
+**Tải đề từ file hoặc ảnh bằng AI:** trong trang soạn đề, bấm **Tải đề từ file hoặc ảnh bằng AI**, chọn file Word (.docx), PDF hoặc ảnh. Máy tự tách từng câu, bạn xem lại rồi bấm **Lưu đề**.
 - Mỗi câu bắt đầu bằng **Câu 1**, **Câu 2**… (hoặc **1.**, **2.**…), các đáp án bắt đầu bằng **A.** **B.** **C.** **D.**
 - Đề chia thành nhiều phần (I, II, Part 1, Exercise 1…): số câu chạy liền thì máy lấy cả đề, mỗi phần đếm lại từ 1 thì máy hỏi bạn muốn lấy phần nào. Mỗi bài kiểm tra tối đa 100 câu.
 - Nếu máy tách thiếu câu, trang soạn đề báo file có khoảng bao nhiêu câu để bạn thêm phần còn thiếu.

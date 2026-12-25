@@ -174,7 +174,7 @@ function ktSoanDe(e) {
       h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'grow' }, dem), h('button', { type: 'button', class: 'btn', onclick: () => xong(null) }, 'Hủy'), nut)));
     tinhPhan();
   });
-  const baoFile = h('div', { id: 'ktBaoFile', role: 'status' }), nutFile = h('button', { type: 'button', class: 'btn', id: 'ktTaiFile', onclick: () => oFile.click() }, 'Tải đề từ file hoặc ảnh');
+  const baoFile = h('div', { id: 'ktBaoFile', role: 'status' }), nutFile = h('button', { type: 'button', class: 'btn', id: 'ktTaiFile', onclick: () => oFile.click() }, 'Tải đề từ file hoặc ảnh bằng AI');
   const oFile = h('input', { type: 'file', id: 'ktFile', accept: '.docx,.pdf,.doc,image/*', multiple: true, class: 'hidden', onchange: async () => {
     const ds = [...oFile.files], f = ds[0]; oFile.value = ''; if (!f) return;
     const viet = (chu, loai) => baoFile.replaceChildren(h('p', { class: loai || 'muted', style: 'margin-top:10px' }, chu));
@@ -211,7 +211,7 @@ function ktSoanDe(e) {
       st.coHen ? [h('label', { class: 'l', for: 'ktMoLuc' }, 'Giờ mở đề'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, oHen, nutBoHen), henChu] : null,
       h('div', { style: 'margin-top:12px' }, tuy('shuffle', 'Trộn thứ tự câu hỏi và đáp án', 'Mỗi em nhận một thứ tự khác nhau. Riêng phần nghe giữ nguyên thứ tự câu hỏi.'),
         tuy('monitor', 'Giám sát khi làm bài', 'Báo về máy bạn khi học sinh rời tab, không có ai hoặc có nhiều người trước camera, quay mặt đi hoặc hay nhìn xuống, có thể đang cầm điện thoại, làm bài quá nhanh.'))),
-    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h3', {}, 'Có sẵn đề?'), h('p', { class: 'muted' }, 'Nhận file Word, PDF hoặc ảnh (JPG, PNG). Máy tự tách câu hỏi, bạn xem lại trước khi lưu.')), nutFile, oFile), baoFile),
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow', style: 'flex-basis:240px' }, h('h3', {}, 'Có sẵn đề?'), h('p', { class: 'muted' }, 'Nhận file Word, PDF hoặc ảnh (JPG, PNG). Máy tự tách câu hỏi, bạn xem lại trước khi lưu.')), nutFile, oFile), baoFile),
     dsCau,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', id: 'ktThemTN', onclick: () => them('tn') }, '+ Câu trắc nghiệm'),
       h('button', { type: 'button', class: 'btn', id: 'ktThemTL', onclick: () => them('tl') }, '+ Câu tự luận'), h('button', { type: 'button', class: 'btn', id: 'ktThemPhanMoi', onclick: themPhan }, '+ Phần mới'), h('span', { class: 'grow', style: 'text-align:right' }, 'Tổng: ', tong)), err,
