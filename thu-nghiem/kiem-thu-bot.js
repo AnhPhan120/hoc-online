@@ -51,15 +51,15 @@ check(await viec() === 'bot-hang-ngay', 'Kết nối xong thì ngừng hỏi m�
 kq = await cai(); check(/^ĐÃ KẾT NỐI/.test(kq) && await viec() === 'bot-hang-ngay', 'Chạy lại file sau khi kết nối: không mất kết nối', kq);
 
 // Kho file: bắt đầu từ rỗng, đổi dung lượng rồi chạy lượt kiểm tra hằng ngày
-const dau1 = await mot(`select extract(day from now() at time zone 'Asia/Ho_Chi_Minh')::int = 1`);
+const baoCao = m => m.length === 1 && /^📊 Meet Team, dung lượng ngày \d\d\/\d\d\n• Kho file.*MB\)\n• Database.*MB\)$/s.test(m[0]);
 const day = async mb => { await db.query(`delete from storage.objects where bucket_id = 'thu'`); await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('thu', 'a', $1), ('thu', 'b', null)`, [{ size: mb * 1048576 }]); const n = (await tin()).length; await ngay(); return (await tin()).slice(n).map(x => x.text); };
-let m = await day(690); check(m.length === (dau1 ? 1 : 0), 'Dùng 69%: không làm phiền', m);
-m = await day(710); check(m.length === 1 && /đã dùng 71%/.test(m[0]) && /710,0\/1000 MB/.test(m[0]), 'Dùng 71%: nhắn một tin', m); console.log(m[0]);
-m = await day(720); check(m.length === (dau1 ? 1 : 0), 'Hôm sau vẫn trên 70%: không nhắn lặp', m);
+let m = await day(690); check(baoCao(m), 'Dùng 69%: gửi báo cáo hằng ngày, không cảnh báo', m); console.log(m[0]);
+m = await day(710); check(m.length === 1 && /^⚠️/.test(m[0]) && /đã dùng 71%/.test(m[0]) && /710,0\/1000 MB/.test(m[0]), 'Dùng 71%: nhắn một tin', m); console.log(m[0]);
+m = await day(720); check(baoCao(m), 'Hôm sau vẫn trên 70%: chỉ báo cáo, không cảnh báo lặp', m);
 m = await day(860); check(m.length === 1 && /86%/.test(m[0]), 'Lên 86%: nhắn tiếp', m);
 m = await day(960); check(m.length === 1 && /🔴/.test(m[0]) && /Sắp đầy/.test(m[0]), 'Lên 96%: báo gấp', m);
-await db.query(`update bot.trang_thai set bao_luc = now() - interval '7 days'`); m = await day(960); check(m.length === 1, 'Một tuần sau vẫn đầy: nhắc lại');
-await day(100); m = await day(750); check(m.length === 1, 'Dọn xong rồi đầy lại: báo lại từ đầu', m);
+await db.query(`update bot.trang_thai set bao_luc = now() - interval '7 days'`); m = await day(960); check(m.length === 1 && /^🔴/.test(m[0]), 'Một tuần sau vẫn đầy: nhắc lại');
+m = await day(100); check(baoCao(m), 'Dọn xong: về lại báo cáo thường', m); m = await day(750); check(m.length === 1 && /^⚠️/.test(m[0]), 'Dọn xong rồi đầy lại: báo lại từ đầu', m);
 await db.query('update bot.trang_thai set han_db = 1, muc = 0'); m = await day(10); check(m.length === 1 && /Database/.test(m[0]), 'Database đầy cũng được báo', m);
 
 await db.exec('reset role');

@@ -31,13 +31,13 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 
 **Thu hồi quyền:** cũng trong bảng đó, bấm **Thu hồi quyền** cạnh tên giáo viên. Người này không vào được các nhóm đã tạo nữa, nhưng dữ liệu vẫn còn. Cấp lại quyền là dùng tiếp được.
 
-**Bot Telegram báo khi Supabase sắp đầy** (không bắt buộc, không cần máy chạy liên tục)
+**Bot Telegram báo dung lượng Supabase mỗi ngày** (không bắt buộc, không cần máy chạy liên tục)
 1. Trên Telegram, mở **@BotFather**, gửi `/newbot` rồi đặt tên. BotFather trả về một mã bí mật, không gửi mã này cho ai.
 2. Trong Supabase, vào **Integrations → Vault**, thêm mục tên `telegram_bot` và dán mã bí mật vào.
 3. Vào **SQL Editor**, dán toàn bộ file `supabase/bot-telegram.sql` rồi bấm **Run**. Phần kết quả hiện một số kết nối.
 4. Gửi số đó cho bot của bạn. Khoảng 2 phút sau bot trả lời là xong.
 
-Bot kiểm tra lúc 8 giờ sáng mỗi ngày, nhắn khi dùng tới 70%, 85%, 95% và gửi báo cáo ngày 1 mỗi tháng.
+Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh báo khi dùng tới 70%, 85%, 95%. Hôm nào không thấy tin thì vào Supabase xem dự án có bị tạm dừng không.
 
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**

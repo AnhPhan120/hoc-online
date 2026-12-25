@@ -1,4 +1,4 @@
--- Bot Telegram báo cho quản trị viên khi Supabase sắp đầy. Phần này không bắt buộc, web vẫn chạy bình thường nếu không dùng.
+-- Bot Telegram báo dung lượng Supabase cho quản trị viên mỗi ngày, và cảnh báo khi sắp đầy. Phần này không bắt buộc, web vẫn chạy bình thường nếu không dùng.
 -- Làm trước: tạo bot bằng @BotFather, rồi cất mã bí mật của bot vào Supabase → Integrations → Vault, đặt tên là  telegram_bot
 --            KHÔNG ghi mã bí mật vào file này.
 -- Cách dùng: Supabase → SQL Editor → New query → dán TOÀN BỘ file → Run, rồi làm theo dòng chữ hiện ở phần kết quả.
@@ -80,7 +80,7 @@ begin
     end if;
     update bot.trang_thai set chat_id = c, loi = case when r.status_code = 200 then null when r.status_code in (401, 404) then 'sai' else coalesce(r.error_msg, 'mã ' || r.status_code) end;
     if c is not null then
-      perform bot.nhan(E'✅ Meet Team đã kết nối.\nMình sẽ nhắn khi Supabase dùng tới 70%, 85% và 95%, và gửi báo cáo ngày 1 mỗi tháng.\n\nHiện tại:\n' || bot.bang());
+      perform bot.nhan(E'✅ Meet Team đã kết nối.\nMình gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh báo khi Supabase dùng tới 70%, 85%, 95%.\n\nHiện tại:\n' || bot.bang());
       perform cron.unschedule(jobid) from cron.job where jobname = 'bot-ket-noi';
       return;
     end if;
@@ -89,7 +89,7 @@ begin
 exception when others then update bot.trang_thai set nhip = now(), hoi = null, loi = left('lỗi: ' || sqlerrm, 300);      -- ghi lại để bot.tinh_trang() báo, phút sau thử tiếp
 end $$;
 
--- Mỗi ngày 8 giờ sáng giờ Việt Nam. Báo khi lên mức mới, nhắc lại mỗi tuần nếu vẫn còn cao
+-- 8 giờ sáng mỗi ngày giờ Việt Nam, một tin mỗi ngày: thường là báo cáo; lên mức mới thì là cảnh báo, nhắc lại mỗi tuần nếu vẫn còn cao
 create or replace function bot.hang_ngay() returns void language plpgsql set search_path = '' as $$
 declare t bot.trang_thai := (select x from bot.trang_thai x); p int; m int;
 begin
@@ -102,15 +102,15 @@ begin
       case when m = 95 then 'Sắp đầy, hôm nay nên xóa bớt bài tập cũ hoặc nâng gói Supabase, nếu không học sinh có thể không nộp bài được.'
         else 'Nên xóa bớt bài tập cũ có nhiều ảnh, hoặc tính tới việc nâng gói.' end));
     update bot.trang_thai set bao_luc = now();
-  elsif extract(day from now() at time zone 'Asia/Ho_Chi_Minh') = 1 then
-    perform bot.nhan(E'📊 Meet Team, báo cáo đầu tháng\n' || bot.bang() || E'\n\nBot vẫn chạy bình thường. Tháng nào không thấy tin này thì vào Supabase xem dự án có bị tạm dừng không.');
+  else
+    perform bot.nhan('📊 Meet Team, dung lượng ngày ' || to_char(now() at time zone 'Asia/Ho_Chi_Minh', 'DD/MM') || E'\n' || bot.bang());
   end if;
   update bot.trang_thai set muc = m;
 end $$;
 
 create or replace function bot.tinh_trang() returns text language sql stable set search_path = '' as $$
   select case
-    when t.chat_id is not null then E'ĐÃ KẾT NỐI. Bot tự kiểm tra lúc 8 giờ sáng mỗi ngày.\n' || bot.bang()
+    when t.chat_id is not null then E'ĐÃ KẾT NỐI. Bot gửi báo cáo lúc 8 giờ sáng mỗi ngày.\n' || bot.bang()
     when bot.khoa() is null then 'CHƯA THẤY MÃ BÍ MẬT. Vào Integrations → Vault, thêm mục tên telegram_bot, rồi gửi số ' || t.ma || ' cho bot của bạn trên Telegram.'
     when bot.khoa() !~ '^\d+:[\w-]+$' or t.loi = 'sai' then 'MÃ BÍ MẬT CHƯA ĐÚNG. Chép lại từ BotFather vào mục telegram_bot trong Vault, rồi gửi số ' || t.ma || ' cho bot.'
     when t.loi is not null then 'CHƯA GỌI ĐƯỢC TELEGRAM (' || t.loi || '). Đợi vài phút rồi chạy lại.'
