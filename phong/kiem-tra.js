@@ -285,9 +285,19 @@ const KT = (() => {
   async function noi() {
     if (T.sb) return T.sb;
     await napSupabase();
+    if (T.sb) return T.sb;                                 // nơi khác vừa nối xong trong lúc chờ
     T.sb = supabase.createClient(LOP_CONFIG.url, LOP_CONFIG.key, { auth: { flowType: 'pkce', detectSessionInUrl: false } });
     return T.sb;
   }
+
+  // Trong phòng họp thì trang lớp đã đóng, nên phòng họp tự báo còn đang dùng, mỗi phút một lần
+  async function nhipDung() {
+    try {
+      const sb = PAGE === 'host' ? (await hopReady, LopHop.sb) : await noi(), { error } = await sb.rpc('con_dung');
+      if (error && error.code === 'PGRST202') clearInterval(nhipTimer);        // database chưa chạy cap-nhat-luc-nay.sql
+    } catch (e) { console.warn('Chưa báo được đang dùng:', e); }
+  }
+  const nhipTimer = daDangNhap ? setInterval(nhipDung, 60000) : 0;
 
   async function hsNhan(d) {
     const con = Number(d.con);

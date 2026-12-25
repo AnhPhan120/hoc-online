@@ -70,18 +70,25 @@ setInterval(() => {
 }, 60000);
 
 /* ---------- Tổng quan ---------- */
+const oSo = (nhan, n, phu) => h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, Number(n).toLocaleString('vi-VN')), h('small', { class: 'muted' }, phu));
+const oLucNay = x => [oSo('Giáo viên đang dùng', x.giao_vien, 'đang mở web'), oSo('Học sinh đang dùng', x.hoc_sinh, 'đang mở web'), oSo('Lớp đang học', x.lop, 'đang mở cuộc họp')];
+const taiLucNay = () => run(sb.rpc('qt_luc_nay')).catch(e => { if (!thieuHam(e)) throw e; return null; });       // null: chưa chạy cap-nhat-luc-nay.sql
+setInterval(async () => {
+  if (!st.me || !st.me.is_admin || document.hidden || !document.getElementById('lucNay')) return;
+  try { const x = await taiLucNay(), box = document.getElementById('lucNay'); if (x && box) box.replaceChildren(...oLucNay(x)); } catch (e) { console.warn('Chưa cập nhật được số người đang dùng:', e); }
+}, 15000);
 async function qtTongQuan() {
-  const [s] = await Promise.all([taiSo(), taiYeuCau()]);
+  const [s, nay] = await Promise.all([taiSo(), taiLucNay(), taiYeuCau()]);
   const viec = (n, chu, phu, ma) => n > 0 && h('button', { class: 'item', 'data-viec': ma, onclick: () => moMuc(ma) }, h('span', { class: 'num' }, n), h('span', { class: 'two' }, h('b', {}, chu), h('small', {}, phu)), ic('toi'));
-  const o = (nhan, n, phu) => h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, Number(n).toLocaleString('vi-VN')), h('small', { class: 'muted' }, phu));
   const day = (ten, co, han) => { const p = Math.min(100, co / han * 100), muc = p >= 90 ? ['do', 'Gần đầy'] : p >= 70 ? ['vang', 'Sắp đầy'] : ['', 'Còn rộng'];
     return h('div', { class: 'card day ' + muc[0] }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ten), h('span', { class: 'muted' }, `${so(co)} / ${han} MB`)),
       h('div', { class: 'thanh', role: 'meter', 'aria-label': ten, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p) }, h('i', { style: `width:${p > 0 ? Math.max(1, p) : 0}%` })), h('small', { class: 'muted' }, `${muc[1]}, đã dùng ${p > 0 && p < 1 ? 'dưới 1' : Math.round(p)}%`)); };
   const ds = [viec(s.cho_duyet, 'Giáo viên chờ duyệt', 'Xem và duyệt yêu cầu', 'gv'), viec(s.gop_y, 'Góp ý chưa xử lý', 'Đọc ý kiến của người dùng', 'gopy')].filter(Boolean);
   return [qtDau('Tổng quan', 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ', tự làm mới mỗi phút.'),
     h('p', { class: 'sec' }, 'Việc cần xử lý'), ds.length ? ds : h('div', { class: 'card muted', id: 'hetViec' }, 'Không có việc nào đang chờ bạn.'),
-    h('p', { class: 'sec' }, 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, o('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), o('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
-      o('Nhóm lớp', s.lop, 'của mọi giáo viên'), o('Đang họp', s.dang_hop, 'cuộc họp lúc này'), o('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? o('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
+    nay ? [h('p', { class: 'sec' }, 'Lúc này'), h('div', { class: 'luoi', id: 'lucNay' }, oLucNay(nay))] : null,
+    h('p', { class: 'sec' }, nay ? 'Tổng cộng' : 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, oSo('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), oSo('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
+      oSo('Nhóm lớp', s.lop, 'của mọi giáo viên'), nay ? null : oSo('Đang họp', s.dang_hop, 'cuộc họp lúc này'), oSo('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? oSo('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
     h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file))];
 }
 

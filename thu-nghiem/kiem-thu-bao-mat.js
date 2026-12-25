@@ -458,6 +458,18 @@ await q(qt, 'select dat_ma_qr($1, $2)', [QR, 'ghi chú']); check((await maQR(min
 check(await datUH(qt, '', '', '', '') === 'ok' && (await maQR(minh)).so_tk === '' && (await maQR(minh)).qr === null, 'Xóa hết được');
 }
 
+// ---- Đang dùng lúc này ----
+{
+const nay = async () => (await q(qt, 'select qt_luc_nay() j'))[0].j, cu = () => db.query("update private.lan_dung set luc = now() - interval '10 minutes'"), laGV = async u => (await db.query('select 1 from private.teachers t join profiles p on p.email_key=t.email_key where p.id=$1', [u])).rows.length;
+for (const [t, u] of [['Học sinh', binh], ['Giáo viên', lan], ['Người chưa đăng nhập', null]]) await chan(t + ' xem số người đang dùng', u, 'select qt_luc_nay()'); await chan('Chưa đăng nhập báo đang dùng', null, 'select con_dung()');
+await cu(); await db.query("update meetings set ended_at = now() where ended_at is null"); let x = await nay(); check(x.giao_vien === 0 && x.hoc_sinh === 0 && x.lop === 0, 'Không ai gửi tín hiệu: đều bằng 0', x);
+check(await laGV(lan) && !(await laGV(binh)), 'Dữ liệu thử đúng vai'); await db.query("insert into class_members (class_id,email) values ($1,'binh.tran@gmail.com') on conflict do nothing", [l1.id]);
+await q(lan, 'select con_dung()'); await q(binh, 'select con_dung()'); await q(qt, 'select con_dung()'); x = await nay(); check(x.giao_vien === 1 && x.hoc_sinh === 1, 'Một giáo viên, một học sinh đang mở web; không tính quản trị viên', x);
+await db.query("update private.lan_dung set luc = now() - interval '151 seconds' where user_id=$1", [binh]); check((await nay()).hoc_sinh === 0, 'Quá 150 giây không có tín hiệu thì không tính');
+await q(lan, "insert into meetings (class_id,code) values ($1,'NAY234')", [l1.id]); check((await nay()).lop === 1, 'Lớp đang họp được tính'); await q(lan, "update meetings set ended_at=now() where code='NAY234'"); check((await nay()).lop === 0, 'Họp xong thì hết tính');
+await db.query("delete from class_members where class_id=$1 and email='binh.tran@gmail.com'", [l1.id]);
+}
+
 // ---- Doanh thu Pro ----
 {
 const dt = async t => (await q(qt, 'select qt_doanh_thu($1) j', [t || null]))[0].j, ghi = (u, ...p) => q(u, 'select qt_ghi_thu($1,$2,$3)', p).then(() => 'ok', e => 'LỖI ' + e.message), tq = async () => (await q(qt, 'select qt_tong_quan() j'))[0].j;

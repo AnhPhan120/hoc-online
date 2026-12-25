@@ -180,15 +180,12 @@ async function xinLamGV() {
   await run(sb.rpc('xin_lam_giao_vien'));
   st.me = await run(sb.rpc('vao_he_thong'));
 }
-// Link cũ vẫn chạy trong thời gian chuyển, chỉ báo địa chỉ mới
-const LINK_MOI = 'https://meetteam.pages.dev/', LINK_CU = /\.github\.io$/;
-const nhacLink = () => LINK_CU.test(location.hostname) ? h('div', { class: 'card tbao linkmoi' }, ic('loa'), h('div', { class: 'grow' }, h('b', {}, 'Meet Team có link mới'), h('p', {}, 'Từ nay hãy dùng ', h('a', { href: LINK_MOI }, 'meetteam.pages.dev'), '. Lớp và bài vẫn giữ nguyên.'))) : null;
 function khungDangNhap(...kids) {
   app.replaceChildren(h('div', { class: 'cua' },
     h('section', { class: 'gioithieu' }, logo(),
       h('h1', {}, 'Vào lớp, họp trực tuyến và nộp bài ở cùng một chỗ'),
       h('img', { src: 'lop/minh-hoa.svg', width: 760, height: 500, alt: 'Phòng học trực tuyến: giáo viên giảng bài trên bảng, ba học sinh theo dõi' })),
-    h('section', { class: 'vaocua' }, h('div', { class: 'trong' }, nhacLink(), ...kids),
+    h('section', { class: 'vaocua' }, h('div', { class: 'trong' }, ...kids),
       h('footer', {}, tacGia(), h('a', { href: 'quyen-rieng-tu/' }, 'Chính sách quyền riêng tư')))));
 }
 function veDangNhap(msg) {
@@ -438,7 +435,7 @@ function veKhung() {
       st.me.is_teacher ? h('div', { class: 'nutgoi', id: 'nutGoi' }) : null,
       khoiMe(),
       tacGia()),
-    h('main', { class: 'main' }, h('div', { class: 'bao' }, nhacLink(), nhacHoSo()), h('div', { class: 'bao', id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
+    h('main', { class: 'main' }, h('div', { class: 'bao' }, nhacHoSo()), h('div', { class: 'bao', id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
   veNav(); veSoYeuCau(); veThongBao();
   taiThongBao().catch(e => console.warn('Chưa xem được thông báo:', e));
   if (st.goi) veGoi(); else if (st.me.is_teacher) taiGoi().catch(e => console.warn('Chưa có phần Pro và ủng hộ:', e));
@@ -840,6 +837,14 @@ setInterval(capNhat, 10000);
 setInterval(() => { if (st.me && st.me.is_admin) taiYeuCau().catch(e => console.warn('Chưa xem được yêu cầu:', e)); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) capNhat(); });
 
+// Báo còn đang dùng, mỗi phút một lần khi trang đang hiện. Trong phòng họp thì phong/kiem-tra.js báo
+let coNhip = true;                                         // false: database chưa chạy cap-nhat-luc-nay.sql
+async function nhipDung() {
+  if (!coNhip || !st.me || st.me.is_admin || document.hidden) return;
+  try { await run(sb.rpc('con_dung')); } catch (e) { if (thieuHam(e)) coNhip = false; else console.warn('Chưa báo được đang dùng:', e); }
+}
+setInterval(nhipDung, 60000);
+
 /* ---------- Khởi động ---------- */
 async function vaoTrang() {
   if (canHoSo(st.me)) return veHoSoGV();
@@ -876,6 +881,7 @@ async function vaoTrang() {
       sessionStorage.removeItem(XIN_GV);
       if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
     }
+    nhipDung();
     await vaoTrang();
     if (hsXin) hopLaHocSinh();
   } catch (e) { console.warn(e); st.me = null; veDangNhap(loi(e)); }

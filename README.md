@@ -26,7 +26,7 @@ Tài khoản quản trị có trang riêng gồm 6 mục và không có nhóm l�
 
 | Mục | Dùng để |
 |---|---|
-| **Tổng quan** | Xem việc cần xử lý, số giáo viên, học sinh, nhóm lớp, cuộc họp đang mở và dung lượng Supabase |
+| **Tổng quan** | Xem việc cần xử lý, số giáo viên, học sinh đang dùng và số lớp đang học lúc này, tổng số người, nhóm lớp và dung lượng Supabase. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-luc-nay.sql` trước |
 | **Giáo viên** | Duyệt yêu cầu, cấp và thu hồi quyền, xem số lớp, số học sinh và lần dùng gần nhất của từng giáo viên |
 | **Góp ý** | Đọc ý kiến, đánh dấu **Đã xử lý** hoặc xóa |
 | **Pro và ủng hộ** | Xem ai đã đăng ký Pro, đổi mã QR và số tài khoản nhận ủng hộ |
@@ -231,7 +231,7 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 - Xem thêm: [Chính sách quyền riêng tư](https://meetteam.pages.dev/quyen-rieng-tu/).
 
 ## Công nghệ
-HTML và JavaScript thuần, không cần bước build. Cloudflare Pages phục vụ nhánh `main`, link cũ trên GitHub Pages vẫn chạy trong thời gian chuyển.
+HTML và JavaScript thuần, không cần bước build. Cloudflare Pages phục vụ nhánh `main`, link cũ trên GitHub Pages tự chuyển sang link mới.
 Supabase lo đăng nhập, cơ sở dữ liệu và lưu file. Phòng họp dùng WebRTC qua PeerJS, phông nền và giám sát kiểm tra dùng MediaPipe, chạy ngay trên máy người dùng. Đọc đề PDF và ảnh dùng pdf.js và Tesseract.js, cũng chạy trên máy giáo viên. Công thức toán dùng KaTeX và MathLive.
 
 | Thư mục | Nội dung |
