@@ -225,6 +225,22 @@ for (const [t, u] of [['Học sinh', an], ['Giáo viên', minh], ['Người chư
 const gy = await q(qt, 'select * from ds_gop_y()'); check(gy.length === 7 && gy.at(-1).noi_dung === 'Em muốn xem lại đề\n\n ạ' && gy.at(-1).vai === 'Học sinh' && gy.at(-2).vai === 'Giáo viên', 'Quản trị viên đọc được, chữ đã bỏ ký tự ẩn', gy.at(-1));
 await q(qt, 'select xoa_gop_y($1)', [gy[0].id]); check((await q(qt, 'select * from ds_gop_y()')).length === 6, 'Quản trị viên xóa được góp ý');
 
+// ---- Gói Pro và ủng hộ bằng mã QR ----
+const QR = 'data:image/png;base64,iVBORw0KGgo=', kq1 = (uid, s, p) => q(uid, s, p).then(() => 'ok', e => 'LỖI ' + e.message), maQR = async uid => (await q(uid, 'select ma_qr() as r'))[0].r, goi = async uid => (await q(uid, 'select goi_cua_toi() as r'))[0].r;
+for (const [t, u] of [['Học sinh', an], ['Giáo viên', minh], ['Tài khoản mạo danh', gia], ['Người chưa đăng nhập', null]]) {
+  await chan(t + ' đổi mã QR', u, `select dat_ma_qr('${QR}', 'Tài khoản của kẻ xấu')`); await chan(t + ' xem danh sách Pro', u, 'select * from ds_pro()'); await chan(t + ' đọc thẳng bảng mã QR', u, 'select * from private.ung_ho');
+  await chan(t + ' sửa thẳng bảng mã QR', u, `update private.ung_ho set qr = '${QR}'`); await chan(t + ' đọc thẳng bảng đăng ký Pro', u, 'select * from private.dang_ky_pro');
+  if (u !== minh) { await chan(t + ' đăng ký Pro', u, 'select dang_ky_pro(true)'); await chan(t + ' xem mã QR', u, 'select ma_qr()'); }
+}
+check((await goi(minh)).ung_ho === false && (await goi(minh)).pro === null && (await maQR(minh)).qr === null, 'Chưa có mã QR và chưa đăng ký: trả về trống');
+check(await kq1(qt, 'select dat_ma_qr($1, $2)', [QR, '  Ngân hàng\u202e  A\n Nguyễn B ']) === 'ok' && (await goi(minh)).ung_ho && (await maQR(minh)).qr === QR && (await maQR(minh)).ghi_chu === 'Ngân hàng A Nguyễn B', 'Quản trị viên tải mã QR, giáo viên thấy ngay, chữ đã bỏ ký tự ẩn', await maQR(minh));
+let qrSai = 0; for (const a of ['https://vi-du.com/qr.png', 'javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', QR + '" onerror="x', 'data:image/png;base64,' + 'A'.repeat(300000)]) qrSai += /^LỖI Ảnh không hợp lệ/.test(await kq1(qt, 'select dat_ma_qr($1, null)', [a]));
+check(qrSai === 5 && /120 ký tự/.test(await kq1(qt, 'select dat_ma_qr($1, $2)', [QR, 'x'.repeat(121)])) && (await maQR(minh)).qr === QR, 'Mã QR là link ngoài, mã độc, SVG, quá lớn, ghi chú quá dài: bị từ chối, mã cũ giữ nguyên');
+await q(qt, `select cap_giao_vien('co.lan@gmail.com')`); await q(minh, 'select dang_ky_pro(true)'); const luc1 = (await goi(minh)).pro; await q(minh, 'select dang_ky_pro(true)'); await q(lan, 'select dang_ky_pro(true)'); let pro = await q(qt, 'select * from ds_pro()');
+check(luc1 && (await goi(minh)).pro === luc1 && pro.length === 2 && pro.some(p => p.email === 'thay.minh@gmail.com' && p.ten === 'Thầy Minh'), 'Giáo viên đăng ký Pro: bấm nhiều lần vẫn một dòng, quản trị viên thấy tên và Gmail', pro);
+await q(minh, 'select dang_ky_pro(false)'); pro = await q(qt, 'select * from ds_pro()'); check(pro.length === 1 && pro[0].email === 'co.lan@gmail.com' && (await goi(minh)).pro === null, 'Hủy Pro chỉ hủy của mình'); check(/đăng ký hoặc hủy/.test(await kq1(minh, 'select dang_ky_pro(null)')), 'Đăng ký Pro thiếu lựa chọn: bị từ chối');
+await q(qt, `select dat_ma_qr('', '')`); check(!(await goi(minh)).ung_ho && (await maQR(minh)).qr === null && (await q(qt, 'select * from ds_pro()')).length === 1, 'Xóa mã QR: phần ủng hộ tắt, danh sách Pro vẫn còn'); await q(qt, `select thu_hoi_giao_vien('co.lan@gmail.com')`);
+
 // ---- Ảnh đại diện ----
 const ANH = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 const datAnh = (uid, a) => q(uid, 'select dat_anh($1)', [a]).then(() => 'ok', e => 'LỖI ' + e.message);

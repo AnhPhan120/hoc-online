@@ -46,6 +46,11 @@ Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh bá
 
 Không có bot thì góp ý vẫn được lưu. Bạn xem và xóa ở nút **Đóng góp ý kiến** dưới góc trái.
 
+**Gói Pro và mã QR ủng hộ** (đang dùng bản cũ thì chạy file `supabase/cap-nhat-pro.sql` trong **SQL Editor** trước)
+- **Tài khoản Pro:** xem tên, Gmail và thời gian của các giáo viên đã đăng ký. Hiện chưa thu tiền.
+- **Ủng hộ nhà phát triển:** bấm **Chọn ảnh QR**, dùng điện thoại quét thử, rồi bấm **Lưu**. Chỉ quản trị viên đổi được mã này.
+- Muốn bỏ phần ủng hộ thì bấm **Xóa mã QR** rồi **Lưu**. Giáo viên không còn thấy nút đó, danh sách Pro vẫn giữ nguyên.
+
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**
 1. Bấm **Đăng nhập là giáo viên**. Yêu cầu được gửi tới quản trị viên ngay sau khi đăng nhập.
@@ -166,6 +171,8 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 **Đổi ảnh đại diện** (giáo viên cũng làm như vậy): bấm vào ảnh tròn cạnh tên bạn ở góc dưới bên trái, bấm **Chọn ảnh** rồi **Lưu**. Đổi lại lúc nào cũng được, trong phòng họp thì ảnh mới hiện ở lần vào sau.
 
 **Đổi tên** (chỉ giáo viên): bấm vào tên của bạn ở góc dưới bên trái, nhập tên mới rồi bấm **Lưu**.
+
+**Gói Pro** (chỉ giáo viên): bấm nút **Gói Pro** ở cột trái để đăng ký hoặc hủy. Hiện chưa thu tiền, đăng ký hay không thì các chức năng vẫn như nhau.
 
 **Đóng góp ý kiến:** bấm nút ở góc dưới bên trái, viết ý kiến rồi bấm **Gửi**. Mỗi người gửi được 5 ý kiến một ngày.
 

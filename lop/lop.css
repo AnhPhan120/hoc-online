@@ -95,6 +95,13 @@ label.l{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:1
 .doiten:hover svg{color:var(--text)}
 .xemanh{display:grid;place-items:center;margin:20px 0 16px}
 .xemanh .av{width:112px;height:112px;font-size:36px}
+.nutgoi{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.nutgoi:empty{display:none}
+.nutgoi .btn{flex:1 1 auto}
+.maqr{display:grid;place-items:center;margin:16px 0 12px}
+.maqr img{max-width:min(100%,300px);max-height:46vh;border-radius:12px;background:#fff}
+.maqr .empty{width:100%}
+.ghiqr{text-align:center;font-weight:600;margin-bottom:12px;overflow-wrap:anywhere}
 .two{min-width:0;flex:1}
 .two b,.two small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .two b{font-weight:600}

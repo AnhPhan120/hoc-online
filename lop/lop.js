@@ -6,7 +6,7 @@
    ========================================================= */
 const sb = supabase.createClient(LOP_CONFIG.url, LOP_CONFIG.key, { auth: { flowType: 'pkce' } });
 const MAX_FILE = 20 * 1024 * 1024, MAX_FILES = 10;
-const st = { me: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0, yc: [], daBao: new Set(), xin: [], choVao: [], anh: new Map(), anhLuc: 0 };
+const st = { me: null, goi: null, classes: [], live: {}, cls: null, tab: 'hop', bai: null, seq: 0, yc: [], daBao: new Set(), xin: [], choVao: [], anh: new Map(), anhLuc: 0 };
 const app = document.getElementById('app'), TIEU_DE = document.title;
 
 /* ---------- Tiện ích ---------- */
@@ -212,7 +212,7 @@ function veDatTen() {
 }
 async function dangXuat() {
   await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap();
-  st.me = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhMoc = null; st.anhLuc = 0; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
+  st.me = null; st.goi = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhMoc = null; st.anhLuc = 0; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
 }
 
 /* ---------- Ảnh đại diện ---------- */
@@ -294,6 +294,86 @@ async function hopGopY() {
   o.focus();
 }
 
+/* ---------- Gói Pro (chưa thu tiền) ---------- */
+const nutDong = () => h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đóng'));
+// Hai nút ở cột trái. Database chưa chạy SQL mới, hoặc chưa có mã QR, thì nút tương ứng không hiện
+async function taiGoi() {
+  const id = st.me.id, g = await run(sb.rpc('goi_cua_toi'));
+  if (st.me && st.me.id === id) { st.goi = g; veGoi(); }
+}
+function veGoi() {
+  const box = document.getElementById('nutGoi'); if (!box || !st.goi) return;
+  const qt = st.me.is_admin;
+  box.replaceChildren(h('button', { class: 'btn sm', id: 'nutPro', onclick: act(hopPro) }, qt ? 'Tài khoản Pro' : 'Gói Pro'),
+    ...(qt || st.goi.ung_ho ? [h('button', { class: 'btn sm', id: 'nutUngHo', onclick: act(hopUngHo) }, 'Ủng hộ nhà phát triển')] : []));
+}
+async function hopPro() {
+  if (st.me.is_admin) {
+    const ds = await run(sb.rpc('ds_pro'));
+    hop('Tài khoản đã đăng ký Pro', h('p', { class: 'muted', id: 'soPro', style: 'margin:6px 0 14px' }, `${ds.length} tài khoản. Hiện chưa thu tiền, chỉ bạn thấy danh sách này.`),
+      h('div', { id: 'dsPro' }, ds.length ? ds.map(p => h('div', { class: 'item', 'data-pro': p.email }, avatar(p.ten, true),
+        h('span', { class: 'two' }, h('b', {}, p.ten), h('small', {}, p.email), h('small', {}, 'Đăng ký lúc ' + fmt(p.luc))))) : h('div', { class: 'empty' }, 'Chưa có tài khoản nào đăng ký.')), nutDong());
+    return;
+  }
+  const err = h('p', { class: 'err', role: 'alert' }), khung = h('div', { class: 'card', id: 'khungPro', style: 'margin-top:14px' });
+  const ve = () => { const luc = st.goi.pro; khung.replaceChildren(
+    h('p', { style: 'margin-bottom:12px' }, luc ? `Bạn đã đăng ký Pro lúc ${fmt(luc)}.` : 'Đăng ký trước để nhà phát triển biết bạn quan tâm tới Pro.'),
+    h('button', { type: 'button', class: 'btn' + (luc ? ' sm' : ' primary'), id: luc ? 'huyPro' : 'dangKyPro', onclick: act(async () => {
+      if (luc && !confirm('Hủy đăng ký Pro?')) return;
+      st.goi.pro = await run(sb.rpc('dang_ky_pro', { p_bat: !luc })); err.textContent = ''; ve(); toast(luc ? 'Đã hủy đăng ký Pro.' : 'Đã đăng ký Pro. Cảm ơn bạn!');
+    }, err) }, luc ? 'Hủy đăng ký' : 'Đăng ký Pro')); };
+  st.goi = await run(sb.rpc('goi_cua_toi')); ve();
+  hop('Gói Pro', h('p', { class: 'muted', style: 'margin-top:6px' }, 'Hiện chưa thu tiền. Đăng ký hay không thì các chức năng đang có vẫn như nhau.'), khung,
+    h('small', { class: 'muted' }, 'Người quản lý trang sẽ thấy tên, Gmail và lúc bạn đăng ký.'), err, nutDong());
+}
+
+/* ---------- Ủng hộ nhà phát triển bằng mã QR ---------- */
+const qrHopLe = a => typeof a === 'string' && a.length <= 300000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a);
+// Giữ nguyên khung ảnh, chỉ thu nhỏ khi quá lớn để mã QR vẫn quét được
+async function nenQR(file) {
+  if (anhQuaTo(file)) throw new Error(chuQuaTo([file]));
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode().catch(() => { throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.'); });
+    for (const canh of [1200, 1000, 800, 640]) {
+      const k = Math.min(1, canh / Math.max(img.naturalWidth, img.naturalHeight)), co = x => Math.max(1, Math.round(x * k));
+      const c = Object.assign(document.createElement('canvas'), { width: co(img.naturalWidth), height: co(img.naturalHeight) }), g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      for (const [loai, q] of [['image/png'], ['image/jpeg', .92], ['image/jpeg', .8]]) { const a = c.toDataURL(loai, q); if (qrHopLe(a)) return a; }
+    }
+    throw new Error('Không nén được ảnh này. Hãy cắt bớt phần thừa quanh mã QR rồi chọn lại.');
+  } finally { URL.revokeObjectURL(url); }
+}
+async function hopUngHo() {
+  const u = await run(sb.rpc('ma_qr')), xem = h('div', { class: 'maqr', id: 'xemQR' });
+  let qr = qrHopLe(u.qr) ? u.qr : null;
+  const veQR = trong => xem.replaceChildren(qr ? h('img', { src: qr, alt: 'Mã QR ủng hộ nhà phát triển' }) : h('div', { class: 'empty' }, trong));
+  if (!st.me.is_admin) {
+    veQR('Nhà phát triển chưa đăng mã QR.');
+    hop('Ủng hộ nhà phát triển', h('p', { class: 'muted', style: 'margin-top:6px' }, 'Nếu Meet Team giúp ích cho bạn, bạn có thể ủng hộ bằng mã QR. Việc này hoàn toàn tự nguyện.'), xem,
+      qr && u.ghi_chu ? h('p', { class: 'ghiqr' }, u.ghi_chu) : null,
+      qr ? h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn sm', id: 'taiQR', href: qr, download: 'ung-ho-meet-team.' + (qr.startsWith('data:image/png') ? 'png' : 'jpg') }, 'Tải ảnh QR')) : null, nutDong());
+    return;
+  }
+  const err = h('p', { class: 'err', role: 'alert' }), ghi = h('input', { class: 'field', id: 'ghiQR', maxlength: 120, value: u.ghi_chu, placeholder: 'VD: Tên ngân hàng, tên người nhận' });
+  const xoa = h('button', { type: 'button', class: 'btn sm', id: 'xoaQR', onclick: () => { qr = null; ve(); } }, 'Xóa mã QR');
+  const ve = () => { veQR('Chưa có mã QR nên giáo viên chưa thấy nút ủng hộ.'); xoa.classList.toggle('hidden', !qr); };
+  const inp = h('input', { type: 'file', id: 'fileQR', accept: 'image/*', class: 'hidden', onchange: act(async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    qr = await nenQR(f); err.textContent = ''; ve();
+  }, err) });
+  ve();
+  const d = hop('Ủng hộ nhà phát triển', h('form', { onsubmit: act(async () => {
+    await run(sb.rpc('dat_ma_qr', { p_qr: qr || '', p_ghi_chu: ghi.value.trim() })); st.goi.ung_ho = !!qr;
+    d.close(); toast(qr ? 'Đã lưu mã QR.' : 'Đã xóa mã QR. Giáo viên không còn thấy nút ủng hộ.');
+  }, err) }, h('p', { class: 'muted', style: 'margin-top:6px' }, 'Giáo viên thấy mã QR này, chỉ bạn đổi được. Xóa mã thì nút ủng hộ của giáo viên cũng ẩn đi.'), xem,
+    h('div', { class: 'row', style: 'justify-content:center' }, h('button', { type: 'button', class: 'btn sm', id: 'chonQR', onclick: () => inp.click() }, 'Chọn ảnh QR'), xoa), inp,
+    h('label', { class: 'l', for: 'ghiQR' }, 'Dòng ghi dưới mã QR (không bắt buộc)'), ghi,
+    h('small', { class: 'muted' }, 'Hãy dùng điện thoại quét thử mã ở trên trước khi lưu.'), err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { class: 'btn primary', type: 'submit' }, 'Lưu'))));
+}
+
 // Ảnh của học sinh tải riêng, 5 phút một lần, và chỉ tải những ảnh vừa đổi
 async function taiAnh() {
   if (!coAnh() || Date.now() - st.anhLuc < 300000) return;
@@ -343,6 +423,7 @@ function veKhung() {
       st.me.is_admin ? h('button', { class: 'btn sm', id: 'quanTri', style: 'margin-bottom:12px', onclick: act(hopGiaoVien) }, 'Quản lý giáo viên', h('span', { class: 'num hidden', id: 'soYeuCau' })) : null,
       !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
       'gop_y' in st.me ? h('button', { class: 'btn sm', id: 'nutGopY', style: 'margin-bottom:12px', onclick: act(hopGopY) }, 'Đóng góp ý kiến') : null,
+      st.me.is_teacher ? h('div', { class: 'nutgoi', id: 'nutGoi' }) : null,
       h('div', { class: 'me' }, nutAnh(),
         h('span', { class: 'two' }, st.me.is_teacher && 'gop_y' in st.me ? h('button', { class: 'doiten', id: 'doiTen', title: 'Đổi tên', 'aria-label': 'Đổi tên: ' + st.me.full_name, onclick: hopTen }, h('b', {}, st.me.full_name), ic('but'))
           : h('b', {}, st.me.full_name), h('small', { title: st.me.email }, st.me.email)),
@@ -350,6 +431,7 @@ function veKhung() {
       tacGia()),
     h('main', { class: 'main' }, h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
   veNav(); veSoYeuCau();
+  if (st.goi) veGoi(); else if (st.me.is_teacher) taiGoi().catch(e => console.warn('Chưa có phần Pro và ủng hộ:', e));
 }
 const noiDung = () => document.getElementById('noiDung');
 

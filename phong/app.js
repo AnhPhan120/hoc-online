@@ -669,8 +669,8 @@ function giamVong() {
   for (const p of H.participants.values()) {
     if (!p.loiMic) continue;
     const r = p.mic ? doLon(p.analyser) : 0;
-    p.dinh = Math.max(r, (p.dinh || 0) * .93); if (r > .012) p.noiLuc = now;
-    const noi = now - (p.noiLuc || -1e4) < 400;
+    p.dinh = Math.max(r, (p.dinh || 0) * .93); if (r > .012) p.vongLuc = now;
+    const noi = now - (p.vongLuc || -1e4) < 400;
     if (noi && mic < 0) mic = doLon(H.micAnalyser);
     const giam = noi && mic < p.dinh * .4, man = noi && !!H.manVong;
     if (giam !== !!p.giamMic) { p.giamMic = giam; p.loiMic.gain.setTargetAtTime(giam ? .06 : 1, t, giam ? .015 : .05); }
