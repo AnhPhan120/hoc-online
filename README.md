@@ -34,10 +34,11 @@ Tài khoản quản trị có trang riêng gồm 5 mục và không có nhóm l�
 
 Quản trị viên chỉ thấy số lượng, trang này không có bài làm hay điểm của học sinh.
 
-**Duyệt yêu cầu làm giáo viên**
+**Duyệt yêu cầu làm giáo viên** (đang dùng bản cũ thì chạy file `supabase/cap-nhat-ho-so-gv.sql` trong **SQL Editor** trước)
 1. Khi có người đăng nhập là giáo viên lần đầu, mục **Giáo viên** ở cột trái hiện số yêu cầu đang chờ.
-2. Bấm vào đó, xem kỹ tên và Gmail, rồi bấm **Duyệt** hoặc **Từ chối**. Người bị từ chối gửi lại được sau 24 giờ.
-3. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang này mở.
+2. Bấm vào đó, xem họ tên, Gmail, số điện thoại, môn dạy và ảnh bằng cấp nếu có, rồi bấm **Duyệt** hoặc **Từ chối**. Người bị từ chối gửi lại được sau 24 giờ, số điện thoại và bằng cấp đã gửi bị xóa.
+3. Cần xem bằng cấp mà người đó chưa gửi thì bấm **Yêu cầu bằng cấp**. Người đó sẽ thấy trang gửi ảnh, gửi xong thì yêu cầu hiện lại.
+4. Muốn máy hiện thông báo khi có yêu cầu mới thì bấm **Bật thông báo trên máy này** và giữ trang này mở.
 
 **Cấp quyền trước, không cần chờ yêu cầu:** cũng trong mục **Giáo viên**, nhập Gmail của giáo viên rồi bấm **Cấp quyền**.
 
@@ -67,8 +68,19 @@ Không có bot thì góp ý vẫn được lưu. Bạn xem ở mục **Góp ý**
 
 ### 3. Dành cho giáo viên
 **Xin quyền giáo viên (chỉ lần đầu)**
-1. Bấm **Đăng nhập là giáo viên**. Yêu cầu được gửi tới quản trị viên ngay sau khi đăng nhập.
-2. Chờ duyệt. Nếu đang mở trang, phần giáo viên tự hiện ra khi được duyệt.
+1. Bấm **Đăng nhập là giáo viên** rồi chọn Gmail của bạn.
+2. Điền các thông tin dưới đây rồi bấm **Gửi đăng ký**.
+3. Web báo **Đăng ký hoàn tất**, vui lòng chờ admin phê duyệt. Nếu đang mở trang, phần giáo viên tự hiện ra khi được duyệt.
+
+| Thông tin | Bắt buộc | Mục đích |
+|---|---|---|
+| Gmail đã được Google xác minh | Có | Xác minh danh tính và liên hệ |
+| Họ và tên thật | Có | Xác định người giảng dạy |
+| Số điện thoại | Có | Liên hệ và xác minh thêm |
+| Môn dạy | Có | Biết giáo viên dạy môn gì |
+| Ảnh bằng cấp | Không bắt buộc, chỉ cần khi quản trị viên yêu cầu | Đảm bảo trình độ chuyên môn |
+
+Giáo viên đã có quyền từ trước vẫn dùng bình thường và được nhắc bổ sung thông tin ở đầu trang.
 
 **Tạo nhóm lớp và cho học sinh vào**
 1. Bấm **+ Tạo nhóm**, đặt tên nhóm (ví dụ: Nhóm lớp 1). Mỗi nhóm có một **mã lớp học** 7 ký tự, hiện dưới tên nhóm.

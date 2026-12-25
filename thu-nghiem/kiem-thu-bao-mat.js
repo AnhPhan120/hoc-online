@@ -128,8 +128,16 @@ const trangThai = async uid => (await q(uid, 'select public.vao_he_thong() j'))[
 const loiCua = (uid, sql) => q(uid, sql).then(() => '', e => e.message);
 await chan('Chưa đăng nhập xin làm giáo viên', null, 'select xin_lam_giao_vien()');
 check(await trangThai(chi) === null, 'Chưa xin thì không có yêu cầu');
-await q(chi, 'select xin_lam_giao_vien()');
-await q(chi, 'select xin_lam_giao_vien()');
+const hs = (uid, ...p) => q(uid, 'select gui_ho_so_gv($1,$2,$3,$4) r', p).then(r => r[0].r, e => 'LỖI ' + e.message), ANHB = 'data:image/jpeg;base64,/9j/4AAQ', hsTot = uid => hs(uid, 'Lê  Mai Chi', '+84 912.345.678', ['Toán', ' Toán ', 'Vật lý'], []);
+check(/điền thông tin/.test(await loiCua(chi, 'select xin_lam_giao_vien()')) && await trangThai(chi) === null, 'Chưa có hồ sơ thì không gửi được yêu cầu');
+let hsSai = []; for (const p of [['Chi', '0912345678', ['Toán'], []], ['', '0912345678', ['Toán'], []], ['Lê Chi 2', '0912345678', ['Toán'], []], ['Lê Chi', '', ['Toán'], []], ['Lê Chi', '091234567', ['Toán'], []], ['Lê Chi', '0112345678', ['Toán'], []], ['Lê Chi', '0912345678', [], []], ['Lê Chi', '0912345678', [' '], []], ['Lê Chi', '0912345678', null, null],
+  ['Lê Chi', '0912345678', ['Toán'], ['https://vi-du.com/a.jpg']], ['Lê Chi', '0912345678', ['Toán'], [ANHB, ANHB, ANHB]], ['Lê Chi', '0912345678', ['Toán'], ['data:image/svg+xml;base64,PHN2Zz4=']], ['Lê Chi', '0912345678', ['Toán'], ['data:image/png;base64,' + 'A'.repeat(500000)]]]) { const r = await hs(chi, ...p); if (!r.startsWith('LỖI')) hsSai.push(p); }
+check(!hsSai.length && await trangThai(chi) === null, 'Thiếu hoặc sai họ tên, số điện thoại, môn dạy, ảnh lạ: đều bị từ chối, không tạo yêu cầu', hsSai);
+await chan('Chưa đăng nhập gửi hồ sơ', null, "select gui_ho_so_gv('Lê Chi','0912345678',array['Toán'],'{}')");
+check(await hsTot(chi) === 'cho' && /đã gửi/.test(await hsTot(chi)), 'Hồ sơ đủ thì tạo yêu cầu, gửi 2 lần bị chặn');
+const hsChi = (await q(qt, 'select * from qt_ho_so()')).find(x => x.email === 'chi.le@gmail.com'); check(hsChi.ho_ten === 'Lê Mai Chi' && hsChi.sdt === '0912345678' && hsChi.mon.length === 2 && hsChi.so_anh === 0 && hsChi.trang_thai === 'cho', 'Quản trị viên thấy hồ sơ, số điện thoại đã chuẩn hóa', hsChi);
+for (const [t, u] of [['Chi', chi], ['Cô Lan', lan], ['Người chưa đăng nhập', null]]) for (const [v, s] of [['xem hồ sơ', 'select * from qt_ho_so()'], ['xem bằng cấp', "select qt_bang_cap('chi.le@gmail.com')"], ['xóa bằng cấp', "select qt_xoa_bang_cap('chi.le@gmail.com')"], ['yêu cầu bằng cấp', "select qt_xin_bang_cap('chi.le@gmail.com')"], ['đọc thẳng bảng hồ sơ', 'select * from private.ho_so_gv'], ['sửa thẳng hồ sơ', "update private.ho_so_gv set sdt='0'"]]) await chan(t + ' ' + v, u, s);
+check((await q(chi, 'select ho_so_cua_toi() r'))[0].r.sdt === '0912345678' && (await q(lan, 'select ho_so_cua_toi() r'))[0].r === null, 'Mỗi người chỉ xem được hồ sơ của mình');
 check(await trangThai(chi) === 'cho' && !(await vai(chi)), 'Chi xin làm giáo viên: chờ duyệt, chưa có quyền gì');
 await chan('Chi đang chờ duyệt mà tạo nhóm lớp', chi, `insert into classes (name) values ('Lớp lậu')`);
 await chan('Chi tự duyệt yêu cầu của mình', chi, `select tra_loi_yeu_cau('chi.le@gmail.com', true)`);
@@ -144,14 +152,24 @@ await q(qt, `select tra_loi_yeu_cau('chi.le@gmail.com', false)`);
 check(await trangThai(chi) === 'tu_choi' && !(await vai(chi)), 'Bị từ chối: vẫn là học sinh');
 check(/24 giờ/.test(await loiCua(chi, 'select xin_lam_giao_vien()')), 'Vừa bị từ chối thì chưa gửi lại được');
 check(/không còn nữa/.test(await loiCua(qt, `select tra_loi_yeu_cau('chi.le@gmail.com', true)`)), 'Yêu cầu đã trả lời thì không duyệt lại được');
+check((await db.query('select 1 from private.ho_so_gv')).rows.length === 0 && (await q(chi, 'select vao_he_thong() j'))[0].j.xin_lai_luc, 'Bị từ chối: số điện thoại và bằng cấp bị xóa, có báo giờ gửi lại');
+check(/24 giờ/.test(await hsTot(chi)) && (await db.query('select 1 from private.ho_so_gv')).rows.length === 0, 'Chưa đủ 24 giờ: gửi hồ sơ cũng bị từ chối và không lưu');
 await db.query(`update private.teacher_requests set decided_at = now() - interval '25 hours'`);
-await q(chi, 'select xin_lam_giao_vien()');
+await hsTot(chi); await q(qt, "select qt_xin_bang_cap('chi.le@gmail.com')");
+check(await trangThai(chi) === 'bo_sung' && !(await vai(chi)) && !(await q(qt, 'select * from ds_yeu_cau_giao_vien()')).length, 'Yêu cầu bổ sung bằng cấp: rời danh sách chờ');
+check(/cần xem bằng cấp/.test(await hsTot(chi)), 'Đang cần bằng cấp mà không gửi ảnh: bị từ chối');
+await hs(chi, 'Lê Mai Chi', '0912345678', ['Toán'], [ANHB]); check((await q(qt, "select qt_bang_cap('Chi.Le@gmail.com') r"))[0].r[0] === ANHB, 'Gửi ảnh xong: quản trị viên xem được bằng cấp');
 check(await trangThai(chi) === 'cho', 'Sau 24 giờ thì gửi lại được');
 await q(qt, `select tra_loi_yeu_cau('Chi.Le@gmail.com', true)`);
 check(await vai(chi) && await trangThai(chi) === null, 'Được duyệt: Chi thành giáo viên');
+check((await q(qt, 'select * from qt_ho_so()')).find(x => x.email === 'chi.le@gmail.com').xac_minh_luc && /đã gửi/.test(await hsTot(chi)), 'Duyệt khi có ảnh thì ghi đã xem bằng cấp; giáo viên không tự đổi hồ sơ');
+await q(qt, "select qt_xoa_bang_cap('chi.le@gmail.com')"); check((await q(qt, 'select * from qt_ho_so()')).find(x => x.email === 'chi.le@gmail.com').so_anh === 0, 'Quản trị viên xóa được ảnh bằng cấp');
+check(await hs(lan, 'Trần Thị Lan', '0987654321', ['Tiếng Anh'], []) === 'da_co' && await vai(lan) && await trangThai(lan) === null, 'Giáo viên cũ bổ sung hồ sơ: vẫn giữ quyền, không phải duyệt lại');
+await db.query("insert into private.teacher_requests (email_key,email,full_name) values (private.email_key('binh.tran@gmail.com'),'binh.tran@gmail.com','Bình')");
+check(/chưa gửi thông tin/.test(await loiCua(qt, "select tra_loi_yeu_cau('binh.tran@gmail.com', true)")) && !(await vai(binh)), 'Yêu cầu cũ chưa có hồ sơ: không duyệt được'); await db.query("delete from private.teacher_requests where email='binh.tran@gmail.com'");
 check((await q(qt, 'select * from ds_yeu_cau_giao_vien()')).length === 0, 'Duyệt xong thì yêu cầu biến mất');
 check((await q(lan, 'select xin_lam_giao_vien() r'))[0].r === 'da_co', 'Giáo viên bấm xin lần nữa thì không tạo yêu cầu');
-await q(an, 'select xin_lam_giao_vien()');
+await hs(an, 'Nguyễn Văn An', '0912345679', ['Toán'], []);
 await q(qt, `select cap_giao_vien('annguyen@gmail.com')`);
 check(await vai(an) && (await q(qt, 'select * from ds_yeu_cau_giao_vien()')).length === 0, 'Cấp quyền bằng cách nhập Gmail cũng đóng yêu cầu đang chờ');
 
@@ -209,7 +227,8 @@ check(await datTen(binh, '  Trần \t Thị\u00a0Bình\u202e  B ') === 'Trần T
 check((await toi(binh)).full_name === 'Trần Thị Bình B' && (await toi(binh)).da_dat_ten === true, 'Đăng nhập lại: giữ tên đã nhập, không lấy lại tên Google');
 check(/đã nhập họ tên rồi/.test(await datTen(binh, 'Tên Khác')) && (await toi(binh)).full_name === 'Trần Thị Bình B', 'Không đổi được tên lần thứ hai');
 await chan('Bình sửa thẳng tên trong bảng', binh, `update profiles set full_name = 'Tên Khác', name_set = false where id = $1`, [binh]);
-check(await datTen(chi, 'Ý Ê') === 'Ý Ê' && (await toi(an)).da_dat_ten === false, 'Tên chỉ có chữ có dấu vẫn hợp lệ; đặt tên không ảnh hưởng người khác');
+check(/đã nhập họ tên rồi/.test(await datTen(chi, 'Tên Khác')), 'Tên đã khai trong hồ sơ giáo viên: hết quyền giáo viên cũng không tự đổi được'); await db.query('update public.profiles set name_set = false where id=$1', [chi]);
+check(await datTen(chi, 'Ý Ê') === 'Ý Ê' && (await toi(minh)).da_dat_ten === false, 'Tên chỉ có chữ có dấu vẫn hợp lệ; đặt tên không ảnh hưởng người khác');
 const lopMinh = (await q(minh, `insert into classes (name) values ('Lớp đổi tên') returning id`))[0].id, tenGV = async () => (await db.query('select teacher_name t from classes where id = $1', [lopMinh])).rows[0].t;
 check(await datTen(minh, 'Thầy Minh Toán') === 'Thầy Minh Toán' && await datTen(minh, 'Thầy Minh') === 'Thầy Minh' && await datTen(minh, 'Thầy  Minh Lý') === 'Thầy Minh Lý' && (await toi(minh)).full_name === 'Thầy Minh Lý' && await tenGV() === 'Thầy Minh Lý', 'Giáo viên đổi tên nhiều lần, tên trong nhóm lớp đổi theo');
 check(/^LỖI Họ tên cần/.test(await datTen(minh, '12')) && (await db.query(`select count(*)::int n from classes where teacher_name = 'Thầy Minh Lý' and teacher_id <> $1`, [minh])).rows[0].n === 0, 'Giáo viên đặt tên sai bị từ chối, nhóm của người khác không đổi');

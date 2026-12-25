@@ -5,7 +5,21 @@
    Có số lượng lớp và học sinh, không có bài làm hay điểm.
    ========================================================= */
 const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['tb', 'Thông báo', 'loa']];
-const QT = { muc: 'tong', seq: 0, so: null, xong: false };
+const QT = { muc: 'tong', seq: 0, so: null, xong: false, hoSo: null };
+// Hồ sơ theo Gmail; null là database chưa chạy cap-nhat-ho-so-gv.sql
+async function taiHoSo() {
+  QT.hoSo = await run(sb.rpc('qt_ho_so')).then(ds => new Map(ds.map(x => [x.email, x])), e => { if (!thieuHam(e)) throw e; return null; });
+}
+async function xemBang(email, ten, daDuyet) {
+  const ds = ((await run(sb.rpc('qt_bang_cap', { p_email: email }))) || []).filter(bangHopLe), err = h('p', { class: 'err', role: 'alert' });
+  const d = hop('Bằng cấp của ' + ten, h('div', { class: 'xembang' }, ds.length ? ds.map((a, i) => h('img', { src: a, alt: `Ảnh bằng cấp ${i + 1}` })) : h('div', { class: 'empty' }, 'Không có ảnh nào.')), err,
+    h('div', { class: 'foot' }, daDuyet && ds.length ? h('button', { type: 'button', class: 'btn danger', id: 'xoaBang', onclick: act(async () => {
+      if (!confirm('Xóa ảnh bằng cấp của ' + ten + '? Xóa rồi không lấy lại được.')) return;
+      await run(sb.rpc('qt_xoa_bang_cap', { p_email: email })); d.close(); toast('Đã xóa ảnh bằng cấp.'); await veMuc();
+    }, err) }, 'Xóa ảnh') : null, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Đóng')));
+}
+const nutBang = (x, ten, daDuyet) => x && x.so_anh ? h('button', { class: 'btn sm', 'data-bang': '', onclick: act(() => xemBang(x.email, ten, daDuyet)) }, `Xem bằng cấp (${x.so_anh})`) : null;
+const dongHoSo = x => x && x.ho_ten ? h('small', { class: 'hs' }, `${x.sdt}, dạy ${x.mon.join(', ')}`) : null;
 // Database chưa chạy cap-nhat-quan-tri.sql
 const thieuHam = e => ['PGRST202', '42883'].includes(e && e.code) || /Could not find the function|function .* does not exist/i.test((e && e.message) || '');
 const nhacSQL = () => h('div', { class: 'card don', id: 'canSQL' }, h('b', {}, 'Cần cập nhật database'), h('p', {}, 'Mở Supabase → SQL Editor, dán file supabase/cap-nhat-quan-tri.sql rồi bấm Run. Sau đó tải lại trang này.'));
@@ -76,33 +90,45 @@ async function qtGiaoVien() {
   const ds = h('div', { id: 'dsGiaoVien' }), err = h('p', { class: 'err', role: 'alert' }), dem = h('p', { class: 'sec' });
   const o = h('input', { class: 'field', id: 'emailGV', type: 'email', required: true, placeholder: 'giaovien@gmail.com' });
   const ve = async () => {
+    await taiHoSo();
     const gv = await run(sb.rpc('qt_giao_vien')).catch(e => { if (!thieuHam(e)) throw e; return run(sb.rpc('ds_giao_vien')); });
     dem.textContent = `Giáo viên đang có quyền (${gv.length})`;
-    ds.replaceChildren(...(gv.length ? gv.map(g => h('div', { class: 'item', 'data-gv': g.email }, avatar(g.full_name || g.email, true),
+    ds.replaceChildren(...(gv.length ? gv.map(g => { const x = QT.hoSo?.get(g.email); return h('div', { class: 'item', 'data-gv': g.email }, avatar(g.full_name || g.email, true),
       h('span', { class: 'two' }, h('b', {}, g.full_name || g.email), h('small', {}, g.full_name ? g.email : 'Chưa đăng nhập lần nào'),
-        g.full_name && 'so_lop' in g ? h('small', {}, `${g.so_lop} lớp, ${g.so_hs} học sinh, ${lanCuoi(g.lan_cuoi)}`) : null),
+        g.full_name && 'so_lop' in g ? h('small', {}, `${g.so_lop} lớp, ${g.so_hs} học sinh, ${lanCuoi(g.lan_cuoi)}`) : null,
+        QT.hoSo && g.full_name ? dongHoSo(x) || h('small', { class: 'hs' }, 'Chưa điền số điện thoại và môn dạy') : null, x?.xac_minh_luc ? h('span', { class: 'dau' }, 'Đã xem bằng cấp') : null),
+      nutBang(x, g.full_name || g.email, true),
       h('button', { class: 'btn sm', onclick: act(async () => {
         if (!confirm(`Thu hồi quyền giáo viên của ${g.full_name || g.email}?\nNgười này không vào được các nhóm đã tạo nữa. Dữ liệu vẫn giữ, cấp lại quyền là dùng tiếp được.`)) return;
         await run(sb.rpc('thu_hoi_giao_vien', { p_email: g.email })); await ve();
-      }, err) }, 'Thu hồi quyền'))) : [h('div', { class: 'empty' }, 'Chưa cấp quyền cho giáo viên nào.')]));
+      }, err) }, 'Thu hồi quyền')); }) : [h('div', { class: 'empty' }, 'Chưa cấp quyền cho giáo viên nào.')]));
   };
   const cho = h('div', { id: 'dsYeuCau' }), tb = h('div', {});
   const traLoi = (y, dongY) => act(async () => {
-    if (!dongY && !confirm(`Từ chối yêu cầu của ${y.full_name} (${y.email})?`)) return;
+    if (!dongY && !confirm(`Từ chối yêu cầu của ${y.full_name} (${y.email})?${y.x?.ho_ten ? '\nSố điện thoại và bằng cấp đã gửi sẽ bị xóa.' : ''}`)) return;
     try { await run(sb.rpc('tra_loi_yeu_cau', { p_email: y.email, p_dong_y: dongY })); }
     finally { await taiYeuCau(); veCho(); await ve(); }
     toast(dongY ? `Đã cấp quyền giáo viên cho ${y.full_name}.` : `Đã từ chối yêu cầu của ${y.full_name}.`);
   }, err);
-  const veCho = () => cho.replaceChildren(...(st.yc.length ? st.yc.map(y => h('div', { class: 'item', 'data-yc': y.email }, avatar(y.full_name, true),
-    h('span', { class: 'two' }, h('b', {}, y.full_name), h('small', {}, y.email), h('small', {}, 'Gửi lúc ' + fmt(y.requested_at))),
-    h('button', { class: 'btn sm', onclick: traLoi(y, false) }, 'Từ chối'),
-    h('button', { class: 'btn sm primary', onclick: traLoi(y, true) }, 'Duyệt'))) : [h('div', { class: 'card muted' }, 'Không có yêu cầu nào đang chờ.')]));
+  const xinBang = y => act(async () => {
+    await run(sb.rpc('qt_xin_bang_cap', { p_email: y.email })); await Promise.all([taiYeuCau(), taiHoSo()]); veCho(); toast(`Đã nhắn ${y.full_name} gửi ảnh bằng cấp.`);
+  }, err);
+  const veCho = () => {
+    // đang chờ duyệt trước, rồi tới người đang được chờ gửi thêm bằng cấp
+    const ds = st.yc.map(y => ({ ...y, x: QT.hoSo?.get(y.email) })).concat([...(QT.hoSo?.values() || [])].filter(x => x.trang_thai === 'bo_sung').map(x => ({ email: x.email, full_name: x.ho_ten || x.email, requested_at: x.xin_luc, x, thieu: true })));
+    cho.replaceChildren(...(ds.length ? ds.map(y => { const du = !QT.hoSo || y.x?.ho_ten; return h('div', { class: 'item yc', 'data-yc': y.email }, avatar(y.full_name, true),
+      h('span', { class: 'two' }, h('b', {}, y.full_name), h('small', {}, y.email + (QT.hoSo ? ', Google đã xác minh' : '')), dongHoSo(y.x), h('small', {}, 'Gửi lúc ' + fmt(y.requested_at)),
+        !du ? h('small', { class: 'thieu' }, 'Chưa điền thông tin. Người này sẽ thấy form khi mở lại web.') : y.thieu ? h('small', { class: 'thieu' }, 'Đang chờ người này gửi ảnh bằng cấp') : QT.hoSo && !y.x.so_anh ? h('small', { class: 'thieu' }, 'Không gửi kèm bằng cấp') : null),
+      h('span', { class: 'nutyc' }, nutBang(y.x, y.full_name), h('button', { class: 'btn sm', 'data-tuchoi': '', onclick: traLoi(y, false) }, 'Từ chối'),
+        QT.hoSo && du && !y.thieu && !y.x.so_anh ? h('button', { class: 'btn sm', 'data-xinbang': '', onclick: xinBang(y) }, 'Yêu cầu bằng cấp') : null,
+        du ? h('button', { class: 'btn sm primary', onclick: traLoi(y, true) }, 'Duyệt') : null)); }) : [h('div', { class: 'card muted' }, 'Không có yêu cầu nào đang chờ.')]));
+  };
   const veTB = () => tb.replaceChildren(...(!('Notification' in window) ? [] : Notification.permission === 'default'
     ? [h('button', { type: 'button', class: 'btn sm', id: 'batTB', onclick: act(async () => { await Notification.requestPermission(); veTB(); }) }, 'Bật thông báo trên máy này')]
     : [h('small', { class: 'muted' }, Notification.permission === 'granted'
       ? 'Máy này sẽ hiện thông báo khi có yêu cầu mới, miễn là trang này đang mở.' : 'Trình duyệt đang chặn thông báo của trang này. Bấm biểu tượng bên trái thanh địa chỉ để cho phép.')]));
   await Promise.all([ve(), taiYeuCau()]);
-  st.veCho = veCho; veCho(); veTB();
+  st.veCho = () => taiHoSo().then(veCho).catch(e => console.warn('Chưa xem được hồ sơ:', e)); veCho(); veTB();
   return [qtDau('Giáo viên', 'Người được cấp quyền sẽ tạo được nhóm lớp.'), h('p', { class: 'sec' }, 'Yêu cầu chờ duyệt'), cho, tb,
     h('p', { class: 'sec' }, 'Cấp quyền cho người chưa gửi yêu cầu'),
     h('form', { onsubmit: act(async () => {

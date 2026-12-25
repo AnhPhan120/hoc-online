@@ -233,7 +233,7 @@ function veDatTen() {
 }
 async function dangXuat() {
   await sb.auth.signOut({ scope: 'local' }); location.hash = ''; veDangNhap();
-  st.me = null; st.goi = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhMoc = null; st.anhLuc = 0; st.tb = null; st.tbLuc = 0; st.veCho = null; QT.so = null; QT.xong = false; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
+  st.me = null; st.goi = null; st.yc = []; st.xin = []; st.choVao = []; st.daBao.clear(); st.anh = new Map(); st.anhMoc = null; st.anhLuc = 0; st.tb = null; st.tbLuc = 0; st.boQuaHoSo = false; QT.hoSo = null; sessionStorage.removeItem(XIN_GV); st.veCho = null; QT.so = null; QT.xong = false; localStorage.removeItem('lophoc-anh'); veSoYeuCau();
 }
 
 /* ---------- Ảnh đại diện ---------- */
@@ -332,19 +332,20 @@ function khungPro() {
 /* ---------- Ủng hộ nhà phát triển bằng mã QR ---------- */
 const qrHopLe = a => typeof a === 'string' && a.length <= 300000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(a);
 // Giữ nguyên khung ảnh, chỉ thu nhỏ khi quá lớn để mã QR vẫn quét được
-async function nenQR(file) {
+const nenQR = file => nenAnhVua(file, qrHopLe, [1200, 1000, 800, 640], 'Không nén được ảnh này. Hãy cắt bớt phần thừa quanh mã QR rồi chọn lại.');
+async function nenAnhVua(file, hopLe, coAnhThu, chuLoi) {
   if (anhQuaTo(file)) throw new Error(chuQuaTo([file]));
   const img = new Image(), url = URL.createObjectURL(file);
   try {
     img.src = url;
     await img.decode().catch(() => { throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.'); });
-    for (const canh of [1200, 1000, 800, 640]) {
+    for (const canh of coAnhThu) {
       const k = Math.min(1, canh / Math.max(img.naturalWidth, img.naturalHeight)), co = x => Math.max(1, Math.round(x * k));
       const c = Object.assign(document.createElement('canvas'), { width: co(img.naturalWidth), height: co(img.naturalHeight) }), g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
-      for (const [loai, q] of [['image/png'], ['image/jpeg', .92], ['image/jpeg', .8]]) { const a = c.toDataURL(loai, q); if (qrHopLe(a)) return a; }
+      for (const [loai, q] of [['image/png'], ['image/jpeg', .92], ['image/jpeg', .8]]) { const a = c.toDataURL(loai, q); if (hopLe(a)) return a; }
     }
-    throw new Error('Không nén được ảnh này. Hãy cắt bớt phần thừa quanh mã QR rồi chọn lại.');
+    throw new Error(chuLoi);
   } finally { URL.revokeObjectURL(url); }
 }
 async function hopUngHo() {
@@ -426,12 +427,12 @@ function veKhung() {
         st.me.is_teacher ? h('button', { class: 'btn sm', id: 'taoLop', onclick: () => hopTaoLop() }, '+ Tạo nhóm')
           : h('button', { class: 'btn sm', id: 'vaoLop', onclick: () => hopVaoLop() }, '+ Vào lớp')),
       h('div', { class: 'list', id: 'dsLop' }),
-      !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ duyệt quyền giáo viên') : null,
+      !st.me.is_teacher && st.me.yeu_cau_gv === 'cho' ? h('p', { class: 'note', id: 'choDuyet' }, 'Đang chờ admin phê duyệt') : null,
       'gop_y' in st.me ? h('button', { class: 'btn sm', id: 'nutGopY', style: 'margin-bottom:12px', onclick: act(hopGopY) }, 'Đóng góp ý kiến') : null,
       st.me.is_teacher ? h('div', { class: 'nutgoi', id: 'nutGoi' }) : null,
       khoiMe(),
       tacGia()),
-    h('main', { class: 'main' }, h('div', { id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
+    h('main', { class: 'main' }, h('div', { class: 'bao' }, nhacHoSo()), h('div', { class: 'bao', id: 'thongBao' }), h('div', { class: 'wrap', id: 'noiDung' }), tacGia())));
   veNav(); veSoYeuCau(); veThongBao();
   taiThongBao().catch(e => console.warn('Chưa xem được thông báo:', e));
   if (st.goi) veGoi(); else if (st.me.is_teacher) taiGoi().catch(e => console.warn('Chưa có phần Pro và ủng hộ:', e));
@@ -454,7 +455,7 @@ async function veLop() {
     root.replaceChildren(h('div', { class: 'empty', id: 'trong' }, h('span', { class: 'hinh' }, ic(st.me.is_teacher ? 'giaovien' : 'hocsinh')), st.me.is_teacher
       ? 'Chưa có nhóm lớp nào. Bấm "+ Tạo nhóm" để tạo nhóm lớp đầu tiên.'
       : st.me.yeu_cau_gv === 'cho'
-        ? [h('p', {}, 'Đã gửi yêu cầu làm giáo viên tới quản trị viên.'),
+        ? [h('p', {}, h('b', {}, 'Đăng ký hoàn tất.'), ' Vui lòng chờ admin phê duyệt.'),
           h('p', { style: 'margin-top:8px;font-size:13px' }, `Gmail của bạn: ${st.me.email}. Khi được duyệt, trang này tự mở phần giáo viên.`)]
         : [st.me.yeu_cau_gv === 'tu_choi' ? h('p', { style: 'margin-bottom:14px', id: 'biTuChoi' }, 'Yêu cầu làm giáo viên của bạn chưa được chấp nhận.') : null,
           h('p', {}, 'Bạn chưa ở nhóm lớp nào. Nhập mã lớp học giáo viên gửi để xin vào lớp.'),
@@ -801,6 +802,7 @@ async function capNhat() {
       if (!st.me) return;
       if (me.is_teacher || me.yeu_cau_gv !== 'cho') {
         st.me = me;
+        if (canHoSo(me)) return veHoSoGV();                       // quản trị viên muốn xem thêm bằng cấp
         if (canTen(me)) return veDatTen();                         // bị từ chối làm giáo viên → dùng như học sinh
         veKhung(); await veLop();
         toast(me.is_teacher ? 'Bạn đã được cấp quyền giáo viên. Bấm "+ Tạo nhóm" để bắt đầu.' : 'Yêu cầu làm giáo viên chưa được chấp nhận.');
@@ -834,6 +836,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) capN
 
 /* ---------- Khởi động ---------- */
 async function vaoTrang() {
+  if (canHoSo(st.me)) return veHoSoGV();
   if (canTen(st.me)) return veDatTen();
   if (st.me.is_admin) {                                       // quản trị viên có trang riêng, không có nhóm lớp
     QT.muc = (location.hash.match(/^#qt\/(\w+)/) || [])[1] || 'tong';
@@ -858,7 +861,10 @@ async function vaoTrang() {
       st.me = null; await sb.auth.signOut({ scope: 'local' });
       return veDangNhapQT('Gmail này không phải tài khoản quản trị viên.');
     }
-    if (sessionStorage.getItem(XIN_GV)) {
+    if (sessionStorage.getItem(XIN_GV) && 'ho_so_gv' in st.me) {      // form hồ sơ do vaoTrang mở, chưa gửi xong thì tải lại trang vẫn còn
+      if (st.me.is_teacher || st.me.yeu_cau_gv === 'cho') sessionStorage.removeItem(XIN_GV);
+      else if (st.me.xin_lai_luc) { sessionStorage.removeItem(XIN_GV); toast(`Yêu cầu trước đã bị từ chối. Bạn đăng ký lại được từ ${fmt(st.me.xin_lai_luc)}.`); }
+    } else if (sessionStorage.getItem(XIN_GV)) {
       sessionStorage.removeItem(XIN_GV);
       if (!st.me.is_teacher && st.me.yeu_cau_gv !== 'cho') await xinLamGV().catch(e => { console.warn(e); toast(loi(e)); });
     }
