@@ -22,7 +22,7 @@ Nên dùng **Chrome** hoặc **Edge** trên máy tính.
 3. Muốn đổi tài khoản thì bấm **Thoát** ở góc dưới bên trái rồi đăng nhập lại.
 
 ### 2. Dành cho quản trị viên
-Tài khoản quản trị có trang riêng gồm 5 mục và không có nhóm lớp. Muốn dạy học thì dùng một Gmail khác có quyền giáo viên. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-quan-tri.sql` trong **SQL Editor** trước.
+Tài khoản quản trị có trang riêng gồm 6 mục và không có nhóm lớp. Muốn dạy học thì dùng một Gmail khác có quyền giáo viên. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-quan-tri.sql` trong **SQL Editor** trước.
 
 | Mục | Dùng để |
 |---|---|
@@ -30,6 +30,7 @@ Tài khoản quản trị có trang riêng gồm 5 mục và không có nhóm l�
 | **Giáo viên** | Duyệt yêu cầu, cấp và thu hồi quyền, xem số lớp, số học sinh và lần dùng gần nhất của từng giáo viên |
 | **Góp ý** | Đọc ý kiến, đánh dấu **Đã xử lý** hoặc xóa |
 | **Pro và ủng hộ** | Xem ai đã đăng ký Pro, đổi mã QR và số tài khoản nhận ủng hộ |
+| **Doanh thu** | Tổng tiền gói Pro từng tháng. Chỉ hoạt động khi bạn bấm **Mở đăng ký Pro**. Web không nối ngân hàng, bạn tự ghi khoản đã nhận. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-doanh-thu.sql` trước |
 | **Thông báo** | Gửi một tin cho mọi giáo viên, chọn hiện trong bao lâu |
 
 Quản trị viên chỉ thấy số lượng, trang này không có bài làm hay điểm của học sinh.

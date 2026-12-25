@@ -1,11 +1,11 @@
 'use strict';
 /* =========================================================
-   TRANG QUẢN TRỊ: tổng quan, giáo viên, góp ý, Pro và ủng hộ, thông báo
+   TRANG QUẢN TRỊ: tổng quan, giáo viên, góp ý, Pro và ủng hộ, doanh thu, thông báo
    Chỉ quản trị viên thấy. Quyền do database kiểm tra, trang này chỉ hiển thị.
    Có số lượng lớp và học sinh, không có bài làm hay điểm.
    ========================================================= */
-const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['tb', 'Thông báo', 'loa']];
-const QT = { muc: 'tong', seq: 0, so: null, xong: false, hoSo: null };
+const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['thu', 'Doanh thu', 'tien'], ['tb', 'Thông báo', 'loa']];
+const QT = { muc: 'tong', seq: 0, so: null, xong: false, hoSo: null, thang: null };
 // Hồ sơ theo Gmail; null là database chưa chạy cap-nhat-ho-so-gv.sql
 async function taiHoSo() {
   QT.hoSo = await run(sb.rpc('qt_ho_so')).then(ds => new Map(ds.map(x => [x.email, x])), e => { if (!thieuHam(e)) throw e; return null; });
@@ -22,7 +22,7 @@ const nutBang = (x, ten, daDuyet) => x && x.so_anh ? h('button', { class: 'btn s
 const dongHoSo = x => x && x.ho_ten ? h('small', { class: 'hs' }, `${x.sdt}, dạy ${x.mon.join(', ')}`) : null;
 // Database chưa chạy cap-nhat-quan-tri.sql
 const thieuHam = e => ['PGRST202', '42883'].includes(e && e.code) || /Could not find the function|function .* does not exist/i.test((e && e.message) || '');
-const nhacSQL = () => h('div', { class: 'card don', id: 'canSQL' }, h('b', {}, 'Cần cập nhật database'), h('p', {}, 'Mở Supabase → SQL Editor, dán file supabase/cap-nhat-quan-tri.sql rồi bấm Run. Sau đó tải lại trang này.'));
+const nhacSQL = (file = 'cap-nhat-quan-tri') => h('div', { class: 'card don', id: 'canSQL' }, h('b', {}, 'Cần cập nhật database'), h('p', {}, 'Mở Supabase → SQL Editor, dán file supabase/' + file + '.sql rồi bấm Run. Sau đó tải lại trang này.'));
 const lanCuoi = t => {
   if (!t) return 'chưa ghi nhận lần dùng nào';
   const dau = x => new Date(x).setHours(0, 0, 0, 0), n = Math.round((dau(Date.now()) - dau(t)) / 864e5);
@@ -50,10 +50,10 @@ function moMuc(ma) {
 }
 async function veMuc() {
   const seq = ++QT.seq, ma = QT.muc; let el;
-  try { el = await ({ tong: qtTongQuan, gv: qtGiaoVien, gopy: qtGopY, pro: qtPro, tb: qtThongBao })[ma](); }
+  try { el = await ({ tong: qtTongQuan, gv: qtGiaoVien, gopy: qtGopY, pro: qtPro, thu: qtDoanhThu, tb: qtThongBao })[ma](); }
   catch (e) {
     console.warn(e);
-    el = thieuHam(e) ? [qtDau(QT_MUC.find(m => m[0] === ma)[1], ''), nhacSQL()] : [h('div', { class: 'empty' }, h('p', { style: 'margin-bottom:14px' }, loi(e)), h('button', { class: 'btn', onclick: () => moMuc(ma) }, 'Thử lại'))];
+    el = thieuHam(e) ? [qtDau(QT_MUC.find(m => m[0] === ma)[1], ''), nhacSQL(ma === 'thu' ? 'cap-nhat-doanh-thu' : undefined)] : [h('div', { class: 'empty' }, h('p', { style: 'margin-bottom:14px' }, loi(e)), h('button', { class: 'btn', onclick: () => moMuc(ma) }, 'Thử lại'))];
   }
   if (seq !== QT.seq || !st.me || !noiDung()) return;
   noiDung().replaceChildren(...[el].flat(Infinity).filter(Boolean));
@@ -81,7 +81,7 @@ async function qtTongQuan() {
   return [qtDau('Tổng quan', 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ', tự làm mới mỗi phút.'),
     h('p', { class: 'sec' }, 'Việc cần xử lý'), ds.length ? ds : h('div', { class: 'card muted', id: 'hetViec' }, 'Không có việc nào đang chờ bạn.'),
     h('p', { class: 'sec' }, 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, o('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), o('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
-      o('Nhóm lớp', s.lop, 'của mọi giáo viên'), o('Đang họp', s.dang_hop, 'cuộc họp lúc này'), o('Đăng ký Pro', s.pro, 'chưa thu tiền')),
+      o('Nhóm lớp', s.lop, 'của mọi giáo viên'), o('Đang họp', s.dang_hop, 'cuộc họp lúc này'), o('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? o('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
     h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file))];
 }
 
@@ -173,7 +173,7 @@ async function qtPro() {
     qr = await nenQR(f); err.textContent = ''; ve();
   }, err) });
   ve();
-  return [qtDau('Pro và ủng hộ', 'Hiện chưa thu tiền. Chỉ bạn thấy danh sách đăng ký.'),
+  return [qtDau('Pro và ủng hộ', (QT.so && QT.so.pro_mo ? '' : 'Hiện chưa thu tiền. ') + 'Chỉ bạn thấy danh sách đăng ký.'),
     h('p', { class: 'sec', id: 'soPro' }, `Tài khoản đăng ký Pro (${ds.length})`),
     h('div', { id: 'dsPro' }, ds.length ? ds.map(p => h('div', { class: 'item', 'data-pro': p.email }, avatar(p.ten, true),
       h('span', { class: 'two' }, h('b', {}, p.ten), h('small', {}, p.email), h('small', {}, 'Đăng ký lúc ' + fmt(p.luc))))) : h('div', { class: 'card muted' }, 'Chưa có tài khoản nào đăng ký.')),
@@ -185,6 +185,44 @@ async function qtPro() {
       h('label', { class: 'l', for: 'nganHang' }, 'Ngân hàng'), oNH, h('label', { class: 'l', for: 'tenTK' }, 'Tên tài khoản'), oTen, h('label', { class: 'l', for: 'soTK' }, 'Số tài khoản'), oSo,
       h('small', { class: 'muted' }, 'Trước khi lưu, hãy quét thử mã QR và xem lại số tài khoản.'), err,
       h('div', { class: 'foot' }, h('button', { class: 'btn primary', type: 'submit' }, 'Lưu')))];
+}
+
+/* ---------- Doanh thu Pro: chỉ hoạt động khi đã mở đăng ký Pro. Web không nối ngân hàng, bạn tự ghi khoản đã nhận ---------- */
+const dong = n => Number(n).toLocaleString('vi-VN') + 'đ', tenThang = t => `Tháng ${Number(t.slice(5))}/${t.slice(0, 4)}`, ngayVN = d => d.split('-').reverse().join('/');
+async function qtDoanhThu() {
+  const d = await run(sb.rpc('qt_doanh_thu', { p_thang: QT.thang ? QT.thang + '-01' : null })), err = h('p', { class: 'err', role: 'alert' });
+  const doiMo = mo => act(async () => {
+    if (!confirm(mo ? 'Mở đăng ký Pro và bắt đầu ghi doanh thu?\nWeb không tự thu tiền. Trang giá cho giáo viên chưa có, giáo viên vẫn thấy dòng "Hiện chưa thu tiền".' : 'Đóng đăng ký Pro? Mục Doanh thu sẽ ngừng hoạt động. Các khoản đã ghi vẫn giữ, mở lại là thấy.')) return;
+    await run(sb.rpc('qt_mo_pro', { p_mo: mo })); QT.thang = null; await taiSo().catch(e => console.warn('Chưa cập nhật được số liệu:', e)); await veMuc();
+  }, err);
+  if (!d.mo) return [qtDau('Doanh thu', 'Tiền gói Pro nhận được theo từng tháng.'),
+    h('div', { class: 'empty', id: 'thuDong', style: 'margin-top:18px' }, h('span', { class: 'hinh' }, ic('tien')), h('p', {}, h('b', {}, 'Chưa hoạt động')),
+      h('p', { style: 'margin:6px 0 16px' }, 'Mục này bắt đầu chạy khi bạn mở đăng ký Pro.' + (d.da_ghi ? ` Đang giữ ${d.da_ghi} khoản đã ghi trước đây.` : '')),
+      h('button', { class: 'btn primary', id: 'moPro', onclick: doiMo(true) }, 'Mở đăng ký Pro'), err)];
+  const ds = await run(sb.rpc('ds_pro')), nay = new Date(), homNay = [nay.getFullYear(), nay.getMonth() + 1, nay.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+  const o = (nhan, n, phu) => h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, n), h('small', { class: 'muted' }, phu));
+  // bỏ các tháng trống trước khi bắt đầu thu
+  const moTu = new Date(d.mo), tu = `${moTu.getFullYear()}-${String(moTu.getMonth() + 1).padStart(2, '0')}`, dau = d.cac_thang.filter(t => t.tong > 0).map(t => t.thang).concat(tu, d.thang).sort()[0];
+  const thang = d.cac_thang.filter(t => t.thang >= dau), max = Math.max(1, ...thang.map(t => t.tong));
+  const nguoi = h('select', { class: 'field', id: 'thuAi', required: true }, h('option', { value: '' }, 'Chọn tài khoản'), ds.map(p => h('option', { value: p.email }, `${p.ten} (${p.email})`)));
+  const tien = h('input', { class: 'field', id: 'thuTien', inputmode: 'numeric', autocomplete: 'off', required: true, maxlength: 14, placeholder: 'VD: 30.000', oninput: () => { const c = tien.value.replace(/\D/g, ''); tien.value = c ? Number(c).toLocaleString('vi-VN') : ''; } });
+  const ngay = h('input', { class: 'field', id: 'thuNgay', type: 'date', required: true, value: homNay, max: homNay });
+  return [qtDau('Doanh thu', 'Tính theo ngày bạn nhận tiền. Web không nối với ngân hàng, bạn tự ghi từng khoản.'),
+    h('p', { class: 'sec', id: 'thuThang' }, tenThang(d.thang)),
+    h('div', { class: 'luoi tien', id: 'thuSo' }, o('Doanh thu', dong(d.tong), `${d.khoan.length} khoản đã nhận`), o('Tài khoản đã trả', d.nguoi, 'trong tháng'), o('So với tháng trước', (d.tong > d.truoc ? '+' : d.tong < d.truoc ? '−' : '') + dong(Math.abs(d.tong - d.truoc)), 'tháng trước ' + dong(d.truoc))),
+    h('p', { class: 'sec' }, 'Các tháng'),
+    h('div', { class: 'card cacthang' }, thang.map(t => h('button', { type: 'button', 'data-thang': t.thang, 'aria-pressed': String(t.thang === d.thang), onclick: act(() => { QT.thang = t.thang; return veMuc(); }, err) },
+      h('span', {}, tenThang(t.thang)), h('span', { class: 'thanh' }, h('i', { style: `width:${t.tong ? Math.max(1, t.tong / max * 100) : 0}%` })), h('b', {}, dong(t.tong))))),
+    h('p', { class: 'sec' }, 'Ghi khoản đã nhận'),
+    ds.length ? h('form', { class: 'card', id: 'formThu', onsubmit: act(async () => {
+      const n = Number(tien.value.replace(/\D/g, '')); if (!nguoi.value) throw new Error('Hãy chọn tài khoản đã trả tiền.'); if (!(n >= 1000)) throw new Error('Số tiền cần từ 1.000đ.');
+      await run(sb.rpc('qt_ghi_thu', { p_email: nguoi.value, p_so_tien: n, p_ngay: ngay.value })); toast('Đã ghi ' + dong(n) + '.'); QT.thang = ngay.value.slice(0, 7); await veMuc();
+    }, err) }, h('label', { class: 'l', for: 'thuAi', style: 'margin-top:0' }, 'Tài khoản Pro'), nguoi, h('label', { class: 'l', for: 'thuTien' }, 'Số tiền (đồng)'), tien, h('label', { class: 'l', for: 'thuNgay' }, 'Ngày nhận'), ngay,
+      h('div', { class: 'foot' }, h('button', { class: 'btn primary', type: 'submit' }, 'Ghi đã nhận'))) : h('div', { class: 'card muted' }, 'Chưa có tài khoản nào đăng ký Pro.'), err,
+    h('p', { class: 'sec' }, 'Đã nhận trong ' + tenThang(d.thang).toLowerCase()),
+    h('div', { id: 'dsThu' }, d.khoan.length ? d.khoan.map(k => h('div', { class: 'item', 'data-thu': k.id }, avatar(k.ten, true), h('span', { class: 'two' }, h('b', {}, k.ten), h('small', {}, k.email), h('small', {}, 'Ngày ' + ngayVN(k.ngay))), h('b', {}, dong(k.so_tien)),
+      h('button', { class: 'btn sm', 'data-xoathu': '', onclick: act(async () => { if (!confirm(`Xóa khoản ${dong(k.so_tien)} của ${k.ten}? Xóa rồi không lấy lại được.`)) return; await run(sb.rpc('qt_xoa_thu', { p_id: k.id })); toast('Đã xóa khoản này.'); await veMuc(); }, err) }, 'Xóa'))) : h('div', { class: 'card muted' }, 'Chưa ghi khoản nào.')),
+    h('div', { class: 'row', style: 'margin-top:22px' }, h('button', { class: 'btn sm', id: 'dongPro', onclick: doiMo(false) }, 'Đóng đăng ký Pro'))];
 }
 
 /* ---------- Thông báo cho giáo viên ---------- */

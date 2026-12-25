@@ -37,6 +37,7 @@ const IC = {
   toi: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   bang: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   chat: '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>',
+  tien: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>',
   tim: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11Z"/>',
   loa: '<path d="M4 10v4h3l8 5V5L7 10H4ZM19 9a4 4 0 0 1 0 6"/>',
 };

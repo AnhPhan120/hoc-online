@@ -312,3 +312,10 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .linkmoi{margin-bottom:18px}
 .bao .linkmoi:not(:last-child){margin-bottom:12px}
 .bao .linkmoi:last-child{margin-bottom:0}
+.cacthang{display:grid;gap:2px;padding:8px}
+.cacthang button{display:grid;grid-template-columns:112px 1fr 118px;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:9px;background:none;color:var(--text);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.cacthang button:hover{background:var(--surface2)}.cacthang button[aria-pressed=true]{background:var(--accent-soft)}
+.cacthang .thanh{margin:0}.cacthang b{text-align:right;font-variant-numeric:tabular-nums}
+.cacthang span{white-space:nowrap}
+.luoi.tien{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+@media(max-width:480px){.cacthang button{grid-template-columns:98px 1fr auto;gap:8px;font-size:13px}}

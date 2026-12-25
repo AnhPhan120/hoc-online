@@ -458,5 +458,23 @@ await q(qt, 'select dat_ma_qr($1, $2)', [QR, 'ghi chú']); check((await maQR(min
 check(await datUH(qt, '', '', '', '') === 'ok' && (await maQR(minh)).so_tk === '' && (await maQR(minh)).qr === null, 'Xóa hết được');
 }
 
+// ---- Doanh thu Pro ----
+{
+const dt = async t => (await q(qt, 'select qt_doanh_thu($1) j', [t || null]))[0].j, ghi = (u, ...p) => q(u, 'select qt_ghi_thu($1,$2,$3)', p).then(() => 'ok', e => 'LỖI ' + e.message), tq = async () => (await q(qt, 'select qt_tong_quan() j'))[0].j;
+const nay = (await db.query("select to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD') d, to_char((now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day','YYYY-MM-DD') mai")).rows[0], thang = nay.d.slice(0, 7);
+await db.query('insert into private.dang_ky_pro (user_id) values ($1) on conflict do nothing', [lan]); await db.query('delete from private.dang_ky_pro where user_id=$1', [minh]);
+for (const [t, u] of [['Học sinh', an], ['Giáo viên', lan], ['Người chưa đăng nhập', null]]) for (const [v, s] of [['xem doanh thu', 'select qt_doanh_thu()'], ['mở đăng ký Pro', 'select qt_mo_pro(true)'], ['ghi khoản thu', `select qt_ghi_thu('co.lan@gmail.com', 30000, '${nay.d}')`], ['xóa khoản thu', 'select qt_xoa_thu(1)'], ['đọc bảng thu', 'select * from private.thu_pro'], ['sửa công tắc', 'insert into private.pro_mo default values']]) await chan(t + ' ' + v, u, s);
+const d0 = await dt(); check(d0.mo === null && !('tong' in d0) && /Chưa mở/.test(await ghi(qt, 'co.lan@gmail.com', 30000, nay.d)) && (await tq()).pro_mo === false, 'Chưa mở Pro: doanh thu không hoạt động, không ghi được');
+await q(qt, 'select qt_mo_pro(true)'); const m1 = (await dt()).mo; await q(qt, 'select qt_mo_pro(true)'); const d1 = await dt(); check(d1.mo === m1 && d1.tong === 0 && d1.thang === thang && d1.cac_thang.length === 12 && d1.cac_thang[0].thang === thang && !d1.khoan.length, 'Mở Pro: tháng này bằng 0, đủ 12 tháng');
+let sai = 0; const xau = [['thay.minh@gmail.com', 30000, nay.d], ['la@gmail.com', 30000, nay.d], ['co.lan@gmail.com', 0, nay.d], ['co.lan@gmail.com', -5000, nay.d], ['co.lan@gmail.com', 100000001, nay.d], ['co.lan@gmail.com', null, nay.d], ['co.lan@gmail.com', 30000, nay.mai], ['co.lan@gmail.com', 30000, '2025-12-31'], ['co.lan@gmail.com', 30000, null]]; for (const p of xau) sai += (await ghi(qt, ...p)).startsWith('LỖI'); check(sai === xau.length && (await dt()).tong === 0, 'Người chưa đăng ký Pro, số tiền sai, ngày sai: không ghi');
+check(await ghi(qt, 'Co.Lan@gmail.com', 30000, nay.d) === 'ok' && await ghi(qt, 'co.lan@gmail.com', 300000, thang + '-01') === 'ok', 'Ghi hai khoản');
+const truoc = (await db.query("select to_char(date_trunc('month', $1::date) - interval '1 day','YYYY-MM-DD') d", [nay.d])).rows[0].d; await db.query("insert into private.thu_pro (user_id,ten,email,so_tien,ngay) values ($1,'Cô Lan','co.lan@gmail.com',50000,$2)", [lan, truoc]);
+const d2 = await dt(), d3 = await dt(truoc); check(d2.tong === 330000 && d2.truoc === 50000 && d2.nguoi === 1 && d2.khoan.length === 2 && d3.tong === 50000 && d3.thang === truoc.slice(0, 7) && d2.cac_thang[1].tong === 50000, 'Tổng đúng, ngày cuối tháng trước và đầu tháng này không lẫn nhau', [d2, d3]);
+check((await tq()).thu_thang === 330000, 'Tổng quan có doanh thu tháng này');
+await q(qt, 'select qt_xoa_thu($1)', [d2.khoan[0].id]); check((await dt()).khoan.length === 1 && await q(qt, 'select qt_xoa_thu($1)', [d2.khoan[0].id]).then(() => false, e => /không còn/.test(e.message)), 'Xóa khoản ghi nhầm');
+await q(qt, 'select qt_mo_pro(false)'); const d4 = await dt(); check(d4.mo === null && d4.da_ghi === 2 && !('tong' in d4) && await q(qt, 'select qt_xoa_thu($1)', [d2.khoan[1].id]).then(() => false, () => true), 'Đóng lại: ngừng hoạt động, khoản đã ghi vẫn giữ');
+await q(qt, 'select qt_mo_pro(true)'); check((await dt(truoc)).tong === 50000, 'Mở lại thì thấy số cũ'); await db.query('delete from private.thu_pro'); await q(qt, 'select qt_mo_pro(false)');
+}
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);
