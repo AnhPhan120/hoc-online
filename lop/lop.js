@@ -838,7 +838,7 @@ setInterval(() => { if (st.me && st.me.is_admin) taiYeuCau().catch(e => console.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) capNhat(); });
 
 // Báo còn đang dùng, mỗi phút một lần khi trang đang hiện. Trong phòng họp thì phong/kiem-tra.js báo
-let coNhip = true;                                         // false: database chưa chạy cap-nhat-luc-nay.sql
+let coNhip = true;                                         // false: database chưa chạy cap-nhat-bieu-do.sql
 async function nhipDung() {
   if (!coNhip || !st.me || st.me.is_admin || document.hidden) return;
   try { await run(sb.rpc('con_dung')); } catch (e) { if (thieuHam(e)) coNhip = false; else console.warn('Chưa báo được đang dùng:', e); }

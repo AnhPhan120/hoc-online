@@ -467,6 +467,13 @@ check(await laGV(lan) && !(await laGV(binh)), 'Dữ liệu thử đúng vai'); a
 await q(lan, 'select con_dung()'); await q(binh, 'select con_dung()'); await q(qt, 'select con_dung()'); x = await nay(); check(x.giao_vien === 1 && x.hoc_sinh === 1, 'Một giáo viên, một học sinh đang mở web; không tính quản trị viên', x);
 await db.query("update private.lan_dung set luc = now() - interval '151 seconds' where user_id=$1", [binh]); check((await nay()).hoc_sinh === 0, 'Quá 150 giây không có tín hiệu thì không tính');
 await q(lan, "insert into meetings (class_id,code) values ($1,'NAY234')", [l1.id]); check((await nay()).lop === 1, 'Lớp đang họp được tính'); await q(lan, "update meetings set ended_at=now() where code='NAY234'"); check((await nay()).lop === 0, 'Họp xong thì hết tính');
+// Biểu đồ
+const bd = async ngay => (await q(qt, 'select qt_bieu_do($1) j', [!!ngay]))[0].j;
+for (const [t, u] of [['Học sinh', binh], ['Giáo viên', lan], ['Người chưa đăng nhập', null]]) { await chan(t + ' xem biểu đồ', u, 'select qt_bieu_do()'); await chan(t + ' đọc thẳng bảng số liệu', u, 'select * from private.nhip_dung'); await chan(t + ' gọi hàm đếm nội bộ', u, 'select * from private.luc_nay()'); }
+await db.query('delete from private.nhip_dung'); for (const [truoc, gv] of [['30 days', 0], ['26 hours', 9], ['5 hours', 4], ['4 hours 59 minutes', 7], ['30 minutes', 2]]) await db.query("insert into private.nhip_dung (phut,luc,gv,hs,lop) values (now() - $1::interval, now() - $1::interval, $2, 0, 0)", [truoc, gv]);
+await q(binh, 'select con_dung()'); await q(binh, 'select con_dung()'); await q(lan, 'select con_dung()');
+const con = (await db.query('select count(*)::int n, min(gv) d from private.nhip_dung')).rows[0]; check(con.n === 5, 'Mỗi phút chỉ ghi một dòng, bỏ dòng quá 25 giờ, giữ dòng đầu tiên', con);
+const g1 = await bd(), g24 = await bd(true); check(g1.so.length === 2 && g1.so[0][1] === 2 && g1.so[1][2] === 1, 'Biểu đồ 1 giờ: đúng số liệu', g1); check(Math.max(...g24.so.map(x => x[1])) === 7 && g24.so.every(x => x[0] % 600000 === 0), 'Biểu đồ 24 giờ: gộp 10 phút, lấy số cao nhất', g24); check(Date.now() - new Date(g1.tu) > 29 * 864e5, 'Biết bắt đầu ghi từ lúc nào');
 await db.query("delete from class_members where class_id=$1 and email='binh.tran@gmail.com'", [l1.id]);
 }
 

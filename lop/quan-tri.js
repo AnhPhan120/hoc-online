@@ -71,14 +71,121 @@ setInterval(() => {
 
 /* ---------- Tổng quan ---------- */
 const oSo = (nhan, n, phu) => h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, Number(n).toLocaleString('vi-VN')), h('small', { class: 'muted' }, phu));
-const oLucNay = x => [oSo('Giáo viên đang dùng', x.giao_vien, 'đang mở web'), oSo('Học sinh đang dùng', x.hoc_sinh, 'đang mở web'), oSo('Lớp đang học', x.lop, 'đang mở cuộc họp')];
-const taiLucNay = () => run(sb.rpc('qt_luc_nay')).catch(e => { if (!thieuHam(e)) throw e; return null; });       // null: chưa chạy cap-nhat-luc-nay.sql
+const taiLucNay = () => run(sb.rpc('qt_luc_nay')).catch(e => { if (!thieuHam(e)) throw e; return null; });       // null: chưa chạy cap-nhat-bieu-do.sql
+
+/* Hàng "Lúc này": mỗi ô có số và biểu đồ riêng, vì số học sinh lớn hơn nhiều, vẽ chung thì hai đường kia dính đáy.
+   Số mới lấy mỗi 5 giây. Đường vẽ trôi liên tục, có số mới thì uốn dần sang vị trí mới chứ không nhảy. Số trước lúc mở trang lấy từ database. */
+const SONG_O = [['Giáo viên đang dùng', 'giao_vien', 'giáo viên'], ['Học sinh đang dùng', 'hoc_sinh', 'học sinh'], ['Lớp đang học', 'lop', 'lớp']];
+const SONG_KHUNG = [[10, '10 phút'], [60, '1 giờ'], [1440, '24 giờ']], GIU = 150000;       // không có số mới quá 150 giây thì coi như không còn ai
+const SONG = { khung: 10, chon: 10, ls: [], moi: [], tu: 0, lech: 0, coLS: true, tro: null, o: null, ve: null, y: [], yen: false, chay: false, luc: 0 };
+const gioSo = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+// Các lần đổi số [lúc, số] của ô thứ i, từ a tới b
+function songBac(i, a, b) {
+  const ngay = SONG.khung === 1440, cu = ngay ? 600000 : GIU, ds = [];
+  const nguon = ngay ? [...SONG.ls.map(x => [...x, cu]), ...SONG.moi.slice(-1).map(x => [...x, GIU])] : [...SONG.ls, ...SONG.moi].map(x => [...x, cu]).sort((x, y) => x[0] - y[0]);
+  let het = -Infinity;
+  for (const x of nguon) { if (x[0] > het && ds.length) ds.push([het, 0]); ds.push([x[0], x[i + 1]]); het = x[0] + x[4]; }
+  if (ds.length && het < b) ds.push([het, 0]);
+  const doi = ds.filter((x, j) => !j || x[1] !== ds[j - 1][1]), dau = doi.filter(x => x[0] <= a).pop();      // chỉ giữ lúc số thay đổi
+  return [dau || [a, 0], ...doi.filter(x => x[0] > a && x[0] <= b)];
+}
+const songDinh = n => { for (let m = 1; ; m *= 10) for (const k of [2, 4, 6, 8, 10]) if (k * m >= n) return k * m; };
+const S_CAO = 104, S_TREN = 10, S_DAY = 82, S_TRAI = 26, S_PHAI = 8, itDong = matchMedia('(prefers-reduced-motion:reduce)');
+// Tính lại số liệu và chữ của ba ô. Hình thì songKhung vẽ
+function veSong() {
+  if (!SONG.o || !SONG.o.isConnected || !SONG.moi.length) return;
+  const b = Date.now() + SONG.lech, a = b - SONG.khung * 60000, tu = Math.min(b, Math.max(a, SONG.tu)), ten = SONG_KHUNG.find(k => k[0] === SONG.khung)[1];
+  SONG.ve = [...SONG.o.querySelectorAll('.song')].map((o, i) => {
+    const w = o.clientWidth, svg = o.firstChild, bac = songBac(i, tu, b), cao = Math.max(...bac.map(x => x[1])), dinh = songDinh(cao), nay = bac[bac.length - 1][1], R = w - S_PHAI, giua = (S_TREN + S_DAY) / 2;
+    const chu = [dinh, dinh / 2, 0, gioSo(a) + (SONG.khung === 1440 ? ' hôm qua' : ''), 'bây giờ'], khoa = w + '|' + chu.join('|');
+    if (o.dataset.khoa !== khoa) {                                                      // khung, vạch và chữ chỉ dựng lại khi đổi
+      o.dataset.khoa = khoa; svg.setAttribute('viewBox', `0 0 ${w} ${S_CAO}`);
+      svg.querySelector('.luoi-net').setAttribute('d', `M${S_TRAI} ${S_TREN}H${R}M${S_TRAI} ${giua}H${R}`); svg.querySelector('.day-net').setAttribute('d', `M${S_TRAI} ${S_DAY}H${R}`);
+      const cho = [[S_TRAI - 6, S_TREN + 4], [S_TRAI - 6, giua + 4], [S_TRAI - 6, S_DAY + 4], [S_TRAI, S_CAO - 4], [R, S_CAO - 4]];
+      svg.querySelectorAll('text').forEach((t, j) => { t.textContent = chu[j]; t.setAttribute('x', cho[j][0]); t.setAttribute('y', cho[j][1]); });
+    }
+    svg.setAttribute('aria-label', `Biểu đồ ${SONG_O[i][0].toLowerCase()} trong ${ten} qua: lúc này ${nay}, cao nhất ${cao}`);
+    const the = o.parentNode; the.querySelector('b').textContent = nay.toLocaleString('vi-VN'); the.querySelector('small').textContent = `cao nhất ${cao.toLocaleString('vi-VN')} trong ${ten} qua`;
+    return { o, svg, w, bac, dinh, net: svg.querySelector('.net'), nen: svg.querySelector('.nen'), doc: svg.querySelector('.doc'), cham: svg.querySelector('.cham'), nhan: o.lastChild };
+  });
+}
+// Vẽ một khung hình. Mỗi lần đổi số thành một đoạn cong ngay trước lúc đổi, nên đường luôn chạm đúng số thật
+function songVe(qua) {
+  const b = Date.now() + SONG.lech, dai = SONG.khung * 60000, a = b - dai, tu = Math.min(b, Math.max(a, SONG.tu)), k = itDong.matches ? 1 : 1 - Math.exp(-qua / 220); let lech = 0;
+  SONG.ve.forEach((v, i) => {
+    const rong = v.w - S_TRAI - S_PHAI, N = Math.round(rong / 2), cong = 16 / rong * dai, { bac } = v; if (rong < 40) return;
+    const cu = SONG.y[i] && SONG.y[i].length === N + 1 ? SONG.y[i] : null, ys = new Array(N + 1); let j = 0;
+    for (let n = 0; n <= N; n++) {
+      const t = tu + (b - tu) * n / N; while (j + 1 < bac.length && bac[j + 1][0] <= t) j++;
+      let so = bac[j][1]; const sau = bac[j + 1];
+      if (sau) { const r = Math.min(cong, sau[0] - bac[j][0]), u = (t - sau[0] + r) / r; if (u > 0) so += (sau[1] - so) * u * u * (3 - 2 * u); }
+      const dich = S_DAY - so / v.dinh * (S_DAY - S_TREN), y = cu ? cu[n] + (dich - cu[n]) * k : dich;
+      ys[n] = y; lech = Math.max(lech, Math.abs(dich - y));
+    }
+    SONG.y[i] = ys; const x0 = S_TRAI + (tu - a) / dai * rong, x = n => x0 + (S_TRAI + rong - x0) * n / N, net = 'M' + ys.map((y, n) => x(n).toFixed(1) + ' ' + y.toFixed(2)).join('L');
+    v.net.setAttribute('d', net); v.nen.setAttribute('d', net + `V${S_DAY}H${x0.toFixed(1)}Z`);
+    const tTro = SONG.tro == null ? null : a + SONG.tro * dai, tro = tTro != null && tTro >= tu, p = tro ? (tTro - tu) / (b - tu || 1) * N : N, p0 = Math.min(N, Math.floor(p)), p1 = Math.min(N, p0 + 1), cx = x(p);
+    v.cham.setAttribute('cx', cx.toFixed(1)); v.cham.setAttribute('cy', (ys[p0] + (ys[p1] - ys[p0]) * (p - p0)).toFixed(2)); v.doc.setAttribute('d', tro ? `M${cx.toFixed(1)} ${S_TREN}V${S_DAY}` : ''); v.nhan.hidden = !tro;
+    if (tro) {
+      const chu = `${gioSo(tTro)}: ${bac.filter(z => z[0] <= tTro).pop()[1].toLocaleString('vi-VN')} ${SONG_O[i][2]}`; if (v.nhan.textContent !== chu) v.nhan.textContent = chu;
+      const n = v.nhan.offsetWidth; v.nhan.style.left = Math.max(0, Math.min(v.w - n, cx - n / 2)) + 'px';
+    }
+  });
+  return lech;
+}
+// Đang uốn thì vẽ mọi khung hình; đứng yên thì 10 lần mỗi giây là đủ để đường trôi, đỡ tốn pin
+function songKhung(luc) {
+  if (!SONG.o || !SONG.o.isConnected || !songDangXem()) { SONG.chay = false; return; }
+  requestAnimationFrame(songKhung);
+  if (!SONG.ve || !SONG.ve.length || (SONG.yen && luc - SONG.luc < 100 && SONG.tro === SONG.troCu)) return;
+  SONG.yen = songVe(Math.max(0, luc - (SONG.luc || 0))) < .1; SONG.luc = luc; SONG.troCu = SONG.tro;
+}
+function songChay() { veSong(); SONG.yen = false; if (!SONG.chay && SONG.ve && songDangXem()) { SONG.chay = true; requestAnimationFrame(songKhung); } }
+function songThem(x) {
+  const t = Date.now() + SONG.lech, cuoi = SONG.moi[SONG.moi.length - 1];
+  if (!SONG.coLS && cuoi && t - cuoi[0] > 30000) SONG.moi = [];                          // chưa có database để lấp quãng trống thì vẽ lại từ đầu
+  if (!SONG.moi.length && !SONG.coLS) SONG.tu = t;
+  SONG.moi.push([t, x.giao_vien, x.hoc_sinh, x.lop]); while (SONG.moi[0][0] < t - 3900000) SONG.moi.shift();
+}
+// Tải xong mới đổi khung, để đường cũ uốn thẳng sang đường mới
+async function taiSong(khung = SONG.chon) {
+  SONG.chon = khung;
+  try {
+    const d = await run(sb.rpc('qt_bieu_do', { p_ngay: khung === 1440 })); if (khung !== SONG.chon) return;
+    SONG.khung = khung; SONG.lech = new Date(d.bay_gio) - Date.now(); SONG.ls = d.so; SONG.tu = new Date(d.tu).getTime(); SONG.coLS = true;
+  } catch (e) { if (!thieuHam(e)) throw e; SONG.coLS = false; }
+}
+function khoiSong() {
+  if (!SONG.o) {
+    const tro = v => { SONG.tro = v; };
+    SONG.o = h('div', {}, h('div', { class: 'row songdau' }, h('p', { class: 'sec grow' }, 'Lúc này'), h('div', { class: 'khung', role: 'group', 'aria-label': 'Khoảng thời gian của biểu đồ' },
+      SONG_KHUNG.map(([k, ten]) => h('button', { type: 'button', 'data-khung': k, onclick: act(async () => { const cu = SONG.khung; SONG.chon = k; SONG.tro = null; nutKhung(); try { await taiSong(k); } catch (e) { if (SONG.chon === k) { SONG.chon = cu; nutKhung(); } throw e; } songChay(); }) }, ten)))),
+      h('div', { class: 'luoi songluoi', id: 'lucNay' }, SONG_O.map(([nhan]) => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('role', 'img'); svg.setAttribute('tabindex', '0');
+        svg.innerHTML = '<path class="luoi-net"/><path class="day-net"/><text text-anchor="end"/><text text-anchor="end"/><text text-anchor="end"/><text/><text text-anchor="end"/><path class="nen"/><path class="net"/><path class="doc"/><circle class="cham" r="4.5"/>';
+        const o = h('div', { class: 'song' }, svg, h('div', { class: 'nhan', hidden: true })), theo = e => { const r = o.getBoundingClientRect(); tro(Math.max(0, Math.min(1, (e.clientX - r.left - 26) / (r.width - 34)))); };
+        o.onpointermove = o.onpointerdown = theo; o.onpointerleave = () => tro(null); svg.onblur = () => tro(null);
+        svg.onkeydown = e => { const d = { ArrowLeft: -.02, ArrowRight: .02 }[e.key]; if (d) { e.preventDefault(); tro(Math.max(0, Math.min(1, (SONG.tro == null ? 1 : SONG.tro) + d))); } else if (e.key === 'Escape') tro(null); };
+        return h('div', { class: 'card so' }, h('span', { class: 'muted' }, nhan), h('b', {}, '0'), h('small', { class: 'muted' }, ''), o);
+      })), h('p', { class: 'muted ghichu', id: 'songSQL' }, 'Biểu đồ đang tính từ lúc bạn mở trang này. Muốn xem cả lúc trước thì chạy file supabase/cap-nhat-bieu-do.sql trong Supabase.'));
+  }
+  nutKhung(); return SONG.o;
+}
+function nutKhung() {
+  for (const n of SONG.o.querySelectorAll('[data-khung]')) { n.setAttribute('aria-pressed', String(+n.dataset.khung === SONG.chon)); n.hidden = !SONG.coLS; }
+  SONG.o.querySelector('#songSQL').hidden = SONG.coLS;
+}
+const songDangXem = () => st.me && st.me.is_admin && !document.hidden && document.getElementById('lucNay');
 setInterval(async () => {
-  if (!st.me || !st.me.is_admin || document.hidden || !document.getElementById('lucNay')) return;
-  try { const x = await taiLucNay(), box = document.getElementById('lucNay'); if (x && box) box.replaceChildren(...oLucNay(x)); } catch (e) { console.warn('Chưa cập nhật được số người đang dùng:', e); }
-}, 15000);
+  if (!songDangXem()) return;
+  try { const x = await taiLucNay(); if (x) { songThem(x); songChay(); } } catch (e) { console.warn('Chưa cập nhật được số người đang dùng:', e); }
+}, 5000);
+setInterval(() => { if (songDangXem()) songChay(); }, 1000);
+addEventListener('resize', () => { if (songDangXem()) songChay(); });
+document.addEventListener('visibilitychange', () => { if (songDangXem()) taiSong().then(songChay).catch(e => console.warn(e)); });
 async function qtTongQuan() {
-  const [s, nay] = await Promise.all([taiSo(), taiLucNay(), taiYeuCau()]);
+  const [s, nay] = await Promise.all([taiSo(), taiLucNay(), taiYeuCau(), taiSong()]);
+  if (nay) { songThem(nay); setTimeout(songChay); }
   const viec = (n, chu, phu, ma) => n > 0 && h('button', { class: 'item', 'data-viec': ma, onclick: () => moMuc(ma) }, h('span', { class: 'num' }, n), h('span', { class: 'two' }, h('b', {}, chu), h('small', {}, phu)), ic('toi'));
   const day = (ten, co, han) => { const p = Math.min(100, co / han * 100), muc = p >= 90 ? ['do', 'Gần đầy'] : p >= 70 ? ['vang', 'Sắp đầy'] : ['', 'Còn rộng'];
     return h('div', { class: 'card day ' + muc[0] }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ten), h('span', { class: 'muted' }, `${so(co)} / ${han} MB`)),
@@ -86,7 +193,7 @@ async function qtTongQuan() {
   const ds = [viec(s.cho_duyet, 'Giáo viên chờ duyệt', 'Xem và duyệt yêu cầu', 'gv'), viec(s.gop_y, 'Góp ý chưa xử lý', 'Đọc ý kiến của người dùng', 'gopy')].filter(Boolean);
   return [qtDau('Tổng quan', 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ', tự làm mới mỗi phút.'),
     h('p', { class: 'sec' }, 'Việc cần xử lý'), ds.length ? ds : h('div', { class: 'card muted', id: 'hetViec' }, 'Không có việc nào đang chờ bạn.'),
-    nay ? [h('p', { class: 'sec' }, 'Lúc này'), h('div', { class: 'luoi', id: 'lucNay' }, oLucNay(nay))] : null,
+    nay ? khoiSong() : null,
     h('p', { class: 'sec' }, nay ? 'Tổng cộng' : 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, oSo('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), oSo('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
       oSo('Nhóm lớp', s.lop, 'của mọi giáo viên'), nay ? null : oSo('Đang họp', s.dang_hop, 'cuộc họp lúc này'), oSo('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? oSo('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
     h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file))];

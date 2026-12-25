@@ -294,7 +294,7 @@ const KT = (() => {
   async function nhipDung() {
     try {
       const sb = PAGE === 'host' ? (await hopReady, LopHop.sb) : await noi(), { error } = await sb.rpc('con_dung');
-      if (error && error.code === 'PGRST202') clearInterval(nhipTimer);        // database chưa chạy cap-nhat-luc-nay.sql
+      if (error && error.code === 'PGRST202') clearInterval(nhipTimer);        // database chưa chạy cap-nhat-bieu-do.sql
     } catch (e) { console.warn('Chưa báo được đang dùng:', e); }
   }
   const nhipTimer = daDangNhap ? setInterval(nhipDung, 60000) : 0;
