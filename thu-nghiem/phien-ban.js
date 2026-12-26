@@ -14,7 +14,7 @@ const ma = f => crypto.createHash('sha256').update(fs.readFileSync(f, 'utf8').re
 let cu = 0;
 for (const f of NGUON) {
   const p = path.join(GOC, f), truoc = fs.readFileSync(p, 'utf8');
-  const sau = truoc.replace(/(["'])((?:\.\.\/)?(?:lop\/)?(?:app|lop|hop|config|kiem-tra|toc-do|doc-de|hinh-de|cong-thuc|excel|don-cu|quan-tri|ho-so)\.(?:js|css))(?:\?v=[0-9a-f]+)?\1/g,
+  const sau = truoc.replace(/(["'])((?:\.\.\/)?(?:lop\/)?(?:app|lop|hop|config|kiem-tra|toc-do|doc-de|mo-hinh-de|hinh-de|cong-thuc|excel|don-cu|quan-tri|ho-so)\.(?:js|css))(?:\?v=[0-9a-f]+)?\1/g,
     (_, q, url) => `${q}${url}?v=${ma(path.join(path.dirname(p), url))}${q}`);
   if (sau === truoc) continue;
   cu++;
