@@ -283,6 +283,7 @@ const KT = (() => {
   }
   const datChat = () => veKhoaChat();
   async function noi() {
+    if (PAGE === 'host') { await hopReady; return LopHop.sb; }
     if (T.sb) return T.sb;
     await napSupabase();
     if (T.sb) return T.sb;                                 // nơi khác vừa nối xong trong lúc chờ
@@ -290,10 +291,19 @@ const KT = (() => {
     return T.sb;
   }
 
+  // Học sinh vào phòng thì ghi tên vào danh sách của buổi học, rồi mỗi phút ghi tiếp để tính thời gian có mặt
+  let coDanhSach = true;
+  async function diemDanh() {
+    if (!coDanhSach || state.role !== 'student' || !S.joined || S.ended) return;
+    try { const { error } = await (await noi()).rpc('diem_danh', { p_ma: state.code }); if (error && error.code === 'PGRST202') coDanhSach = false; }      // database chưa chạy cap-nhat-diem-danh.sql
+    catch (e) { console.warn('Chưa ghi được danh sách tham gia:', e); }
+  }
+
   // Trong phòng họp thì trang lớp đã đóng, nên phòng họp tự báo còn đang dùng, mỗi phút một lần
   async function nhipDung() {
     try {
-      const sb = PAGE === 'host' ? (await hopReady, LopHop.sb) : await noi(), { error } = await sb.rpc('con_dung');
+      diemDanh();
+      const { error } = await (await noi()).rpc('con_dung');
       if (error && error.code === 'PGRST202') clearInterval(nhipTimer);        // database chưa chạy cap-nhat-bieu-do.sql
     } catch (e) { console.warn('Chưa báo được đang dùng:', e); }
   }
@@ -612,5 +622,5 @@ const KT = (() => {
   $('hKt').onclick = () => { if (H.sideTab === 'kt' && !chatPanelHidden()) return $('hChatToggle').click(); moTab(); };
   $('tabKt').onclick = () => setSideTab('kt');
   window.addEventListener('focus', () => { if (state.role === 'host' && G.sb && !G.chay) mayMoi(); });
-  return { hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, canCam: p => p ? !!G.chay && !G.nguoi.get(p.id)?.nop : !!T.mo && !T.xong, khoaCam, dangNghe, hoi, luuHet, thoi, G, T, GS };
+  return { noi, diemDanh, hostSan, hostNhan, hostNguoiMoi, hostCam, hostRoi, veO, vePane, dangChay, thuBai, hsNhan, giuLai, dangLam: () => T.dang, moDe: () => !!T.mo, canCam: p => p ? !!G.chay && !G.nguoi.get(p.id)?.nop : !!T.mo && !T.xong, khoaCam, dangNghe, hoi, luuHet, thoi, G, T, GS };
 })();

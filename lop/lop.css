@@ -341,3 +341,5 @@ dialog .xem{margin:12px 0 0;background:var(--bg2)}
 .chonxoa input{margin-top:3px;width:17px;height:17px;flex:none;accent-color:var(--accent)}
 dialog form>.card.don{margin-top:14px}
 .goxn{display:grid;gap:6px;margin-top:14px;font-weight:600}
+.dsbuoi{max-height:min(56vh,520px);overflow-y:auto;margin:0 -6px;padding:0 6px}
+#oTram .row{min-height:34px}

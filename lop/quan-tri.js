@@ -183,13 +183,30 @@ setInterval(async () => {
 setInterval(() => { if (songDangXem()) songChay(); }, 1000);
 addEventListener('resize', () => { if (songDangXem()) songChay(); });
 document.addEventListener('visibilitychange', () => { if (songDangXem()) taiSong().then(songChay).catch(e => console.warn(e)); });
+// Trạm chuyển tiếp của phòng họp: số GB đã dùng và mức tự ngắt. Chưa chạy tram-chuyen-tiep.sql thì không hiện
+const taiTram = () => run(sb.rpc('qt_tram')).catch(e => { if (!thieuHam(e)) console.warn('Chưa xem được trạm chuyển tiếp:', e); return null; });
+function veTram(t, day) {
+  if (!t) return null;
+  const o = t.han ? day('Data đã đi qua trạm', t.gb, t.han, 'GB', 'Tính trong 31 ngày gần nhất.') : h('div', { class: 'card day' }, h('b', {}, 'Trạm đang tắt'), h('small', { class: 'muted' }, `Đã đi qua ${so(t.gb)} GB trong 31 ngày gần nhất.`));
+  const tt = t.thieu ? ['vang', 'Còn thiếu mã trong Vault: ' + t.thieu] : !t.han ? ['', 'Học sinh ở mạng chặn kết nối phải đổi mạng khác'] : t.ngat ? ['do', 'Đã tới mức nên tự ngắt'] : t.chay ? ['', `Đang chạy, tự ngắt khi tới ${t.han} GB`] : ['vang', t.loi ? 'Chưa chạy được: ' + t.loi : 'Đang kết nối với Cloudflare'];
+  return [h('p', { class: 'sec' }, 'Trạm chuyển tiếp cho phòng họp'), h('div', { class: 'luoi rong', id: 'oTram' }, o,
+    h('div', { class: 'card day ' + tt[0], id: 'tramTT' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Mức tự ngắt'), h('button', { class: 'btn sm', id: 'doiTram', onclick: () => hopTram(t) }, 'Đổi mức')), h('small', { class: 'muted' }, tt[1])))];
+}
+function hopTram(t) {
+  const o = h('input', { class: 'field', id: 'mucTram', type: 'number', min: 0, max: 950, step: 1, required: true, value: t.han, 'aria-label': 'Mức tự ngắt, tính bằng GB' }), err = h('p', { class: 'err', role: 'alert' });
+  const d = hop('Mức tự ngắt', h('form', { onsubmit: act(async () => {
+    await run(sb.rpc('qt_tram_dat', { p_gb: Number(o.value) })); d.close(); toast(Number(o.value) ? `Trạm sẽ tự ngắt khi tới ${Number(o.value)} GB.` : 'Đã tắt trạm.'); await veMuc();
+  }, err) }, h('label', { class: 'l', for: 'mucTram' }, 'Ngắt khi dùng tới (GB)'), o,
+    h('p', { class: 'muted', style: 'margin-top:10px' }, 'Từ 0 đến 950. Cloudflare miễn phí 1.000 GB mỗi tháng. Để 0 là tắt trạm. Khi ngắt, học sinh đang đi qua trạm sẽ rời phòng.'), err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { type: 'submit', class: 'btn primary' }, 'Lưu'))));
+}
 async function qtTongQuan() {
-  const [s, nay] = await Promise.all([taiSo(), taiLucNay(), taiYeuCau(), taiSong()]);
+  const [s, nay, , , tram] = await Promise.all([taiSo(), taiLucNay(), taiYeuCau(), taiSong(), taiTram()]);
   if (nay) { songThem(nay); setTimeout(songChay); }
   const viec = (n, chu, phu, ma) => n > 0 && h('button', { class: 'item', 'data-viec': ma, onclick: () => moMuc(ma) }, h('span', { class: 'num' }, n), h('span', { class: 'two' }, h('b', {}, chu), h('small', {}, phu)), ic('toi'));
-  const day = (ten, co, han) => { const p = Math.min(100, co / han * 100), muc = p >= 90 ? ['do', 'Gần đầy'] : p >= 70 ? ['vang', 'Sắp đầy'] : ['', 'Còn rộng'];
-    return h('div', { class: 'card day ' + muc[0] }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ten), h('span', { class: 'muted' }, `${so(co)} / ${han} MB`)),
-      h('div', { class: 'thanh', role: 'meter', 'aria-label': ten, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p) }, h('i', { style: `width:${p > 0 ? Math.max(1, p) : 0}%` })), h('small', { class: 'muted' }, `${muc[1]}, đã dùng ${p > 0 && p < 1 ? 'dưới 1' : Math.round(p)}%`)); };
+  const day = (ten, co, han, don = 'MB', phu = '') => { const p = Math.min(100, co / han * 100), muc = p >= 90 ? ['do', 'Gần đầy'] : p >= 70 ? ['vang', 'Sắp đầy'] : ['', 'Còn rộng'];
+    return h('div', { class: 'card day ' + muc[0] }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ten), h('span', { class: 'muted' }, `${so(co)} / ${han} ${don}`)),
+      h('div', { class: 'thanh', role: 'meter', 'aria-label': ten, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p) }, h('i', { style: `width:${p > 0 ? Math.max(1, p) : 0}%` })), h('small', { class: 'muted' }, `${muc[1]}, đã dùng ${p > 0 && p < 1 ? 'dưới 1' : Math.round(p)}%${phu ? '. ' + phu : ''}`)); };
   const ds = [viec(s.cho_duyet, 'Giáo viên chờ duyệt', 'Xem và duyệt yêu cầu', 'gv'), viec(s.gop_y, 'Góp ý chưa xử lý', 'Đọc ý kiến của người dùng', 'gopy')].filter(Boolean);
   return [qtDau('Tổng quan', 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ', tự làm mới mỗi phút.'),
     h('p', { class: 'sec' }, 'Việc cần xử lý'), ds.length ? ds : h('div', { class: 'card muted', id: 'hetViec' }, 'Không có việc nào đang chờ bạn.'),
@@ -197,6 +214,7 @@ async function qtTongQuan() {
     h('p', { class: 'sec' }, nay ? 'Tổng cộng' : 'Đang sử dụng'), h('div', { class: 'luoi', id: 'soLieu' }, oSo('Giáo viên', s.giao_vien, `${s.giao_vien_dung} người dùng trong 7 ngày qua`), oSo('Học sinh', s.hoc_sinh, `${s.hoc_sinh_dung} em dùng trong 7 ngày qua`),
       oSo('Nhóm lớp', s.lop, 'của mọi giáo viên'), nay ? null : oSo('Đang họp', s.dang_hop, 'cuộc họp lúc này'), oSo('Đăng ký Pro', s.pro, s.pro_mo ? 'đã mở đăng ký' : 'chưa thu tiền'), s.pro_mo ? oSo('Doanh thu tháng này', s.thu_thang, 'đồng, theo ngày nhận tiền') : null),
     h('p', { class: 'sec' }, 'Dung lượng Supabase'), h('div', { class: 'luoi rong' }, day('Database', s.db_mb, s.han_db), day('Kho file', s.kho_mb, s.han_file)),
+    veTram(tram, day),
     h('p', { class: 'sec' }, 'Reset database'), h('div', { class: 'card row', id: 'oReset' }, h('span', { class: 'two grow' }, h('b', {}, 'Xóa đề để lấy lại chỗ trống'), h('small', {}, 'Tài khoản, ảnh đại diện, nhóm lớp và danh sách học sinh giữ nguyên.')),
       h('button', { class: 'btn danger', id: 'nutReset', onclick: act(hopReset) }, 'Reset database'))];
 }

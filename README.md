@@ -54,6 +54,24 @@ Quản trị viên chỉ thấy số lượng, trang này không có bài làm h
 
 Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh báo khi dùng tới 70%, 85%, 95%. Hôm nào không thấy tin thì vào Supabase xem dự án có bị tạm dừng không.
 
+**Trạm chuyển tiếp cho phòng họp** (không bắt buộc)
+
+Một số mạng 4G, wifi trường hoặc công ty chặn các máy nối thẳng với nhau, nên học sinh dùng mạng đó không vào phòng họp được. Trạm của Cloudflare chuyển hình và tiếng giúp các em này. Cloudflare miễn phí 1.000 GB mỗi tháng, vượt thì tính 0,05 USD mỗi GB. Web tự ngắt trạm khi dùng tới **950 GB** trong 31 ngày gần nhất.
+1. Vào **dash.cloudflare.com** → **Realtime** → **TURN Server**, tạo một khóa. Chép lại **ID** và **phần bí mật** (phần bí mật chỉ hiện một lần).
+2. Bấm ảnh tài khoản → **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**. Chọn quyền **Account**, **Account Analytics**, **Read** rồi tạo. Token này chỉ xem được số liệu.
+3. Trong Supabase, vào **Integrations → Vault**, thêm 4 mục:
+
+| Tên mục | Dán gì vào |
+|---|---|
+| `cf_tai_khoan` | Mã tài khoản Cloudflare (Account ID, dãy 32 ký tự ngay sau `dash.cloudflare.com/` trên thanh địa chỉ) |
+| `cf_so_lieu` | Token vừa tạo ở bước 2 |
+| `tram_id` | ID của khóa ở bước 1 |
+| `tram_khoa` | Phần bí mật của khóa ở bước 1 |
+
+4. Vào **SQL Editor**, dán toàn bộ file `supabase/tram-chuyen-tiep.sql` rồi bấm **Run**. Đợi 5 phút rồi chạy lại, hiện **ĐÃ XONG** là trạm đang chạy. Nếu còn thiếu gì, dòng kết quả ghi rõ cần sửa mục nào.
+
+Xem số GB đã dùng và đổi mức tự ngắt ở mục **Tổng quan**. Đặt mức 0 là tắt trạm. Không gửi các mã này cho ai.
+
 **Bot Telegram nhận góp ý** (không bắt buộc, làm sau khi bot dung lượng đã kết nối)
 1. Tạo thêm một bot bằng **@BotFather**, rồi mở bot đó và bấm **Start**.
 2. Trong **Integrations → Vault**, thêm mục tên `telegram_gop_y` và dán mã bí mật của bot mới vào.
@@ -104,6 +122,7 @@ Cũng có thể thêm thẳng, không cần mã: ở tab **Học sinh**, nhập 
 2. Phòng họp được tạo và mở luôn trong tab đang dùng. Lần đầu, hãy cho phép dùng camera và micro khi trình duyệt hỏi.
 3. Học sinh trong nhóm sẽ thấy nút **Tham gia**. Trong buổi học đừng rời trang này. Muốn xem bài tập thì mở thêm một tab khác.
 4. Học xong bấm **Kết thúc**, rồi bấm **Về nhóm lớp**. Nếu lỡ đóng tab mà lớp vẫn báo đang họp, vào lại tab **Cuộc họp** và bấm **Đánh dấu kết thúc**.
+5. Muốn biết ai đã học thì ở mục **Các buổi trước**, bấm **Học sinh tham gia** cạnh buổi đó. Danh sách ghi giờ vào, thời gian có mặt của từng em và những em vắng.
 
 **Trong phòng họp**
 
@@ -221,13 +240,14 @@ Bài kiểm tra có thể có giám sát qua camera, khi đó trang ghi rõ trư
 | Không mở được camera hoặc micro | Bấm biểu tượng bên trái thanh địa chỉ, cho phép Camera và Micro, rồi tải lại trang |
 | Học sinh không nghe tiếng video được chia sẻ | Giáo viên chia sẻ lại và nhớ bật **Chia sẻ âm thanh** |
 | Phòng họp không có nút **Kiểm tra** | Mở phòng từ tab **Cuộc họp** của nhóm lớp, rồi soạn đề trước ở tab **Kiểm tra** |
+| Báo **Mạng bạn đang dùng chặn kết nối** | Đổi mạng: đang dùng wifi thì chuyển sang 4G hoặc ngược lại, rồi bấm **Vào phòng**. Nhiều em bị thì quản trị viên nên cài trạm chuyển tiếp |
 | Hình bị giật | Giảm số người trong phòng (phù hợp khoảng 10–15 học sinh) hoặc dùng mạng mạnh hơn |
 
 ## Bảo mật và quyền riêng tư
 - Học sinh chỉ đọc được bài nộp, điểm và nhận xét **của chính mình**, nên không xem bài nhau để chép được.
 - Đáp án của bài kiểm tra không gửi tới máy học sinh trước khi giáo viên công bố điểm.
 - Quy tắc nằm trong cơ sở dữ liệu (`supabase/schema.sql`), không phải chỉ ẩn trên giao diện.
-- Hình ảnh, âm thanh và tin nhắn trong phòng họp truyền giữa các máy, web không lưu lại.
+- Hình ảnh, âm thanh và tin nhắn trong phòng họp truyền giữa các máy, web không lưu lại. Khi phải đi qua trạm chuyển tiếp thì vẫn được mã hóa, trạm không xem được.
 - Xem thêm: [Chính sách quyền riêng tư](https://meetteam.pages.dev/quyen-rieng-tu/).
 
 ## Công nghệ

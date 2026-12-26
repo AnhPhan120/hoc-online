@@ -518,5 +518,21 @@ await q(qt, 'select qt_reset(true,true)'); check(await dem('public.exams') + awa
 check(JSON.stringify(await Promise.all(giu.map(dem))) === JSON.stringify(truoc) && (await db.query('select avatar from public.profiles where id=$1', [binh])).rows[0].avatar === 'data:image/png;base64,AAAA', 'Tài khoản, ảnh đại diện, lớp, học sinh, giáo viên, góp ý còn nguyên');
 }
 
+// ---- Danh sách tham gia buổi học ----
+{
+  await db.query("insert into private.teachers (email_key, email) values (private.email_key($1), $1) on conflict do nothing", ["co.lan@gmail.com"]);
+  const [l] = await q(lan, "insert into classes (name) values ($1) returning *", ["Lớp điểm danh"]); await q(lan, "insert into class_members (class_id, email) values ($1, $2), ($1, $3)", [l.id, "an.nguyen@gmail.com", "chua.dang.nhap@gmail.com"]);
+  const [m] = await q(lan, "insert into meetings (class_id, code) values ($1, $2) returning id", [l.id, "DDANH1"]), ds = u => q(u, "select * from ds_tham_gia($1)", [m.id]);
+  check((await ds(lan)).every(x => !x.vao) && (await ds(lan)).length === 2, "Chưa ai vào: cả nhóm nằm ở phần vắng");
+  await q(an, "select diem_danh($1)", ["ddanh1"]); await q(binh, "select diem_danh($1)", ["DDANH1"]); await q(lan, "select diem_danh($1)", ["DDANH1"]); await q(an, "select diem_danh($1)", ["KHONG1"]);
+  let d = await ds(lan); check(d.length === 2 && d[0].student_id === an && d[0].vao && !d[1].vao && d[1].ten === "chua.dang.nhap@gmail.com", "Chỉ học sinh trong nhóm được ghi vào danh sách, người ngoài nhóm gọi vào không có tác dụng");
+  await db.query("update private.tham_gia set cuoi = cuoi - interval $$60 seconds$$"); await q(an, "select diem_danh($1)", ["DDANH1"]); await db.query("update private.tham_gia set cuoi = cuoi - interval $$20 minutes$$"); await q(an, "select diem_danh($1)", ["DDANH1"]);
+  d = await ds(lan); check(d[0].giay >= 60 && d[0].giay < 70, "Tính đúng thời gian có mặt, không tính lúc ra ngoài");
+  await chan("Học sinh xem danh sách tham gia", an, "select * from ds_tham_gia($1)", [m.id]); await chan("Giáo viên khác xem danh sách tham gia", minh, "select * from ds_tham_gia($1)", [m.id]); await chan("Chưa đăng nhập xem danh sách tham gia", null, "select * from ds_tham_gia($1)", [m.id]);
+  await chan("Chưa đăng nhập tự ghi tham gia", null, "select diem_danh($1)", ["DDANH1"]); for (const u of [an, lan]) await chan("Đọc thẳng bảng tham gia", u, "select * from private.tham_gia"); await chan("Xem buổi không có thật", lan, "select * from ds_tham_gia(gen_random_uuid())");
+  await q(lan, "update meetings set ended_at = now() where id = $1", [m.id]); await db.query("update private.tham_gia set cuoi = cuoi - interval $$60 seconds$$"); await q(an, "select diem_danh($1)", ["DDANH1"]); check((await ds(lan))[0].giay < 70, "Buổi học kết thúc thì không ghi thêm được");
+  await q(lan, "delete from class_members where class_id = $1 and email_key = private.email_key($2)", [l.id, "an.nguyen@gmail.com"]).catch(() => 0); await db.query("delete from class_members where class_id = $1 and email like $$an.%$$", [l.id]); check((await ds(lan)).some(x => x.student_id === an && x.vao), "Em đã rời nhóm vẫn còn trong danh sách buổi cũ");
+}
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);

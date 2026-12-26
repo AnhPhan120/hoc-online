@@ -667,7 +667,21 @@ async function veHop() {
     .order('started_at', { ascending: false }).limit(20))).filter(m => !m.dang_mo);
   return [h('div', { id: 'oHop' }, theHop()),
     cu.length ? h('p', { class: 'sec' }, 'Các buổi trước') : null,
-    ...cu.map(m => h('div', { class: 'item' }, h('span', { class: 'two' }, h('b', {}, m.title), h('small', {}, fmt(m.started_at)))))].filter(Boolean);
+    ...cu.map(m => h('div', { class: 'item' }, h('span', { class: 'two' }, h('b', {}, m.title), h('small', {}, fmt(m.started_at))),
+      laGV() ? h('button', { class: 'btn sm', 'data-buoi': m.id, 'aria-label': `Học sinh tham gia ${m.title} lúc ${fmt(m.started_at)}`, onclick: act(() => hopThamGia(m)) }, 'Học sinh tham gia') : null))].filter(Boolean);
+}
+// Ai đã vào buổi học, vào lúc mấy giờ, có mặt bao lâu, và ai vắng. Chỉ giáo viên của nhóm xem được
+async function hopThamGia(m) {
+  const [ds] = await Promise.all([run(sb.rpc('ds_tham_gia', { p_meeting: m.id })).catch(e => { if (!thieuHam(e)) throw e; return null; }), taiAnh().catch(e => console.warn('Chưa tải được ảnh đại diện:', e))]);
+  const dong = h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đóng'));
+  if (!ds) return hop('Học sinh tham gia', h('p', {}, 'Chức năng này chưa mở trên máy chủ. Hãy báo quản trị viên chạy file supabase/cap-nhat-diem-danh.sql.'), dong);
+  const co = ds.filter(x => x.vao), vang = ds.filter(x => !x.vao), gio = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const lau = s => { const p = Math.max(1, Math.round(s / 60)); return p < 60 ? p + ' phút' : `${Math.floor(p / 60)} giờ${p % 60 ? ' ' + p % 60 + ' phút' : ''}`; };
+  const hang = x => h('div', { class: 'item', 'data-hs': x.vao ? 'co' : 'vang' }, avatar(x.ten, true, st.anh.get(x.student_id)), h('span', { class: 'two' }, h('b', {}, x.ten),
+    h('small', {}, x.vao ? `Vào lúc ${gio(x.vao)}, có mặt khoảng ${lau(x.giay)}` : 'Không vào buổi này')));
+  hop('Học sinh tham gia', h('p', { class: 'muted' }, `${m.title}, ${fmt(m.started_at)}`), h('div', { class: 'dsbuoi', id: 'dsThamGia', tabindex: 0, role: 'region', 'aria-label': 'Danh sách học sinh' },
+    co.length ? [h('p', { class: 'sec' }, `Có tham gia (${co.length}/${ds.length})`), ...co.map(hang), vang.length ? h('p', { class: 'sec' }, `Vắng (${vang.length})`) : null, ...vang.map(hang)]
+      : h('p', { class: 'muted', style: 'margin:14px 0' }, 'Không có học sinh nào được ghi lại. Những buổi trước khi có chức năng này thì không có danh sách.')), dong);
 }
 
 /* ---------- Tab Bài tập ---------- */

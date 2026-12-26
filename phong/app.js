@@ -9,6 +9,19 @@ const $ = id => document.getElementById(id);
 let peer = null;
 const state = { role: null, name: '', code: '' };
 
+/* ---------- Đường nối giữa các máy ----------
+   Máy trong phòng nối thẳng với nhau. Mạng nào chặn nối thẳng thì đi qua trạm chuyển tiếp Cloudflare, nếu quản trị viên đã cài (supabase/tram-chuyen-tiep.sql).
+   Chưa cài, hết mức GB hay hỏi quá lâu thì chỉ nối thẳng. */
+const DO_DUONG = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, DUONG = { iceServers: [DO_DUONG] };
+const MANG_CHAN = 'Mạng bạn đang dùng chặn kết nối tới máy giáo viên. Hãy đổi mạng (đang dùng wifi thì chuyển sang 4G, hoặc ngược lại) rồi bấm Vào phòng lại.';
+async function layTram(hoi) {
+  try {
+    const x = await Promise.race([(async () => { const { data, error } = await (await KT.noi()).rpc('tram_vao', hoi); if (error) throw error; return data; })(), new Promise((_, no) => setTimeout(() => no(new Error('quá lâu')), 5000))]);
+    const ds = (x && Array.isArray(x.ice) ? x.ice : []).map(s => ({ ...s, urls: [].concat(s.urls).filter(u => /^turns?:/.test(u) && !/:53(\?|$)/.test(u)) })).filter(s => s.urls.length && s.username);   // trình duyệt chặn cổng 53, để lại chỉ làm chậm
+    DUONG.iceServers = [DO_DUONG, ...ds];
+  } catch (e) { if (e.code !== 'PGRST202') console.warn('Không lấy được trạm chuyển tiếp, chỉ nối thẳng:', e.message || e); }
+}
+
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
   $(id).classList.remove('hidden');
@@ -554,12 +567,13 @@ async function startHost() {
   H.placeholderTrack = makePlaceholderTrack();
 
   lobbyMsg('Đang tạo phòng…');
+  if (hopReady) { const hoi = { p_lop: new URLSearchParams(location.search).get('lop') }; await layTram(hoi); setInterval(() => layTram(hoi), 3600000); }     // vé dùng trong 24 giờ, đổi mỗi giờ để em vào muộn vẫn có vé mới
   openHostPeer(0);
 }
 
 function openHostPeer(attempt) {
   const code = randCode();
-  const p = new Peer(PREFIX + code);
+  const p = new Peer(PREFIX + code, { config: DUONG });
   p.on('open', () => { peer = p; state.code = code; enterHostView(); });
   p.on('error', err => {
     if (!peer) {
@@ -1600,6 +1614,7 @@ async function startStudent() {
   if (!/^[A-Z0-9]{6}$/.test(code)) { lobbyMsg('Mã phòng gồm 6 ký tự.'); return; }
   setLobbyBusy(true);
   lobbyMsg('Đang xin quyền camera (bắt buộc) và micro…');
+  const tram = layTram({ p_ma: code });
 
   let s;
   try {
@@ -1623,8 +1638,9 @@ async function startStudent() {
   state.role = 'student'; state.name = name; state.code = code;
 
   lobbyMsg('Đang tìm phòng ' + code + '…');
-  const p = new Peer();
-  p.on('open', () => { peer = p; connectToHost(); });
+  await tram;
+  const p = new Peer({ config: DUONG }); let raMang = false;
+  p.on('open', () => { peer = p; raMang = true; connectToHost(); });
   p.on('error', err => {
     if (S.joined) { if (err.type !== 'peer-unavailable') toast('Lỗi kết nối: ' + err.type); return; }
     failJoin(err.type === 'peer-unavailable'
@@ -1634,7 +1650,7 @@ async function startStudent() {
   p.on('call', c => c.close());          // học viên không nhận cuộc gọi nào khác
   p.on('connection', c => c.close());
   p.on('disconnected', () => { if (!p.destroyed && S.joined) setTimeout(() => !p.destroyed && p.reconnect(), 1500); });
-  setTimeout(() => { if (!S.joined && !S.ended && state.role === 'student') failJoin('Không kết nối được tới phòng (quá thời gian). Thử lại.'); }, 20000);
+  setTimeout(() => { if (!S.joined && !S.ended && state.role === 'student') failJoin(raMang ? MANG_CHAN : 'Chưa ra được Internet hoặc mạng quá chậm. Kiểm tra mạng rồi bấm Vào phòng lại.'); }, 25000);
 }
 
 function failJoin(msg) {
@@ -1664,13 +1680,13 @@ function connectToHost() {
     call.on('error', () => {});
     const pc = call.peerConnection;
     if (pc) pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'failed') matPhong('Kết nối với chủ phòng bị gián đoạn (mạng chặn kết nối P2P).');
+      if (pc.connectionState === 'failed') matPhong('Mất kết nối với máy giáo viên. Hãy kiểm tra mạng, hoặc đổi sang mạng khác rồi vào lại.');
     });
     sendStatus();
     const anh = anhCuaToi(); if (anh) guiAnh(m => conn.send(m), '', anh);
   });
   conn.on('data', studentOnData);
-  conn.on('close', () => matPhong('Chủ phòng đã kết thúc buổi học hoặc mất kết nối.'));
+  conn.on('close', () => !S.joined ? failJoin(MANG_CHAN) : matPhong('Chủ phòng đã kết thúc buổi học hoặc mất kết nối.'));
   conn.on('error', () => {});
 }
 
@@ -1680,6 +1696,7 @@ function enterStudentView() {
   show('studentView');
   updateStudentMic();
   applyCamGate();
+  KT.diemDanh();
   S.gateTimer = setInterval(applyCamGate, 1000);
   setInterval(nhipHinhHS, 3000);
   window.addEventListener('pagehide', () => { try { S.conn.send({ type: 'bye' }); } catch (e) {} });      // chỉ báo khi rời thật: lúc trình duyệt hỏi "Rời trang?" em có thể bấm Hủy
