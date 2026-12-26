@@ -305,6 +305,7 @@ const KT = (() => {
       diemDanh();
       const { error } = await (await noi()).rpc('con_dung');
       if (error && error.code === 'PGRST202') clearInterval(nhipTimer);        // database chưa chạy cap-nhat-bieu-do.sql
+      else if (error && /đang bị khóa/.test(error.message)) studentEnded(error.message);      // quản trị viên vừa khóa tài khoản này
     } catch (e) { console.warn('Chưa báo được đang dùng:', e); }
   }
   const nhipTimer = daDangNhap ? setInterval(nhipDung, 60000) : 0;

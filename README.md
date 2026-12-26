@@ -28,6 +28,7 @@ Tài khoản quản trị có trang riêng gồm 6 mục và không có nhóm l�
 |---|---|
 | **Tổng quan** | Xem việc cần xử lý, số giáo viên, học sinh đang dùng và số lớp đang học lúc này kèm biểu đồ chạy theo thời gian thực, tổng số người, nhóm lớp và dung lượng Supabase. Nút **Reset database** xóa đề kiểm tra (và bài tập về nhà nếu bạn chọn) của mọi giáo viên, giữ nguyên tài khoản, ảnh đại diện, nhóm lớp; cần chạy file `supabase/cap-nhat-reset.sql` trước. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-bieu-do.sql` trước |
 | **Giáo viên** | Duyệt yêu cầu, cấp và thu hồi quyền, xem số lớp, số học sinh và lần dùng gần nhất của từng giáo viên |
+| **Học sinh** | Tìm học sinh theo tên hoặc Gmail, xem em đang ở lớp nào, sửa tên gõ sai, khóa và mở khóa tài khoản. Không hiện bài làm hay điểm. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-quan-ly-hoc-sinh.sql` trước |
 | **Góp ý** | Đọc ý kiến, đánh dấu **Đã xử lý** hoặc xóa |
 | **Pro và ủng hộ** | Xem ai đã đăng ký Pro, đổi mã QR và số tài khoản nhận ủng hộ |
 | **Doanh thu** | Tổng tiền gói Pro từng tháng. Chỉ hoạt động khi bạn bấm **Mở đăng ký Pro**. Web không nối ngân hàng, bạn tự ghi khoản đã nhận. Đang dùng bản cũ thì chạy file `supabase/cap-nhat-doanh-thu.sql` trước |

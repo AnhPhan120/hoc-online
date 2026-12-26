@@ -855,7 +855,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) capN
 let coNhip = true;                                         // false: database chưa chạy cap-nhat-bieu-do.sql
 async function nhipDung() {
   if (!coNhip || !st.me || st.me.is_admin || document.hidden) return;
-  try { await run(sb.rpc('con_dung')); } catch (e) { if (thieuHam(e)) coNhip = false; else console.warn('Chưa báo được đang dùng:', e); }
+  try { await run(sb.rpc('con_dung')); } catch (e) {
+    if (thieuHam(e)) coNhip = false;
+    else if (/đang bị khóa/.test(e.message)) { document.querySelectorAll('dialog').forEach(d => d.close()); await dangXuat(); veDangNhap(e.message); }      // quản trị viên vừa khóa tài khoản này
+    else console.warn('Chưa báo được đang dùng:', e);
+  }
 }
 setInterval(nhipDung, 60000);
 

@@ -1,10 +1,10 @@
 'use strict';
 /* =========================================================
-   TRANG QUẢN TRỊ: tổng quan, giáo viên, góp ý, Pro và ủng hộ, doanh thu, thông báo
+   TRANG QUẢN TRỊ: tổng quan, giáo viên, học sinh, góp ý, Pro và ủng hộ, doanh thu, thông báo
    Chỉ quản trị viên thấy. Quyền do database kiểm tra, trang này chỉ hiển thị.
    Có số lượng lớp và học sinh, không có bài làm hay điểm.
    ========================================================= */
-const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['thu', 'Doanh thu', 'tien'], ['tb', 'Thông báo', 'loa']];
+const QT_MUC = [['tong', 'Tổng quan', 'bang'], ['gv', 'Giáo viên', 'giaovien'], ['hs', 'Học sinh', 'hs'], ['gopy', 'Góp ý', 'chat'], ['pro', 'Pro và ủng hộ', 'tim'], ['thu', 'Doanh thu', 'tien'], ['tb', 'Thông báo', 'loa']];
 const QT = { muc: 'tong', seq: 0, so: null, xong: false, hoSo: null, thang: null };
 // Hồ sơ theo Gmail; null là database chưa chạy cap-nhat-ho-so-gv.sql
 async function taiHoSo() {
@@ -50,10 +50,10 @@ function moMuc(ma) {
 }
 async function veMuc() {
   const seq = ++QT.seq, ma = QT.muc; let el;
-  try { el = await ({ tong: qtTongQuan, gv: qtGiaoVien, gopy: qtGopY, pro: qtPro, thu: qtDoanhThu, tb: qtThongBao })[ma](); }
+  try { el = await ({ tong: qtTongQuan, gv: qtGiaoVien, hs: qtHocSinh, gopy: qtGopY, pro: qtPro, thu: qtDoanhThu, tb: qtThongBao })[ma](); }
   catch (e) {
     console.warn(e);
-    el = thieuHam(e) ? [qtDau(QT_MUC.find(m => m[0] === ma)[1], ''), nhacSQL(ma === 'thu' ? 'cap-nhat-doanh-thu' : undefined)] : [h('div', { class: 'empty' }, h('p', { style: 'margin-bottom:14px' }, loi(e)), h('button', { class: 'btn', onclick: () => moMuc(ma) }, 'Thử lại'))];
+    el = thieuHam(e) ? [qtDau(QT_MUC.find(m => m[0] === ma)[1], ''), nhacSQL({ thu: 'cap-nhat-doanh-thu', hs: 'cap-nhat-quan-ly-hoc-sinh' }[ma])] : [h('div', { class: 'empty' }, h('p', { style: 'margin-bottom:14px' }, loi(e)), h('button', { class: 'btn', onclick: () => moMuc(ma) }, 'Thử lại'))];
   }
   if (seq !== QT.seq || !st.me || !noiDung()) return;
   noiDung().replaceChildren(...[el].flat(Infinity).filter(Boolean));
@@ -268,6 +268,50 @@ async function hopReset() {
 }
 
 /* ---------- Giáo viên: duyệt, cấp, thu hồi quyền ---------- */
+/* ---------- Học sinh ---------- */
+const HS_LOC = [['tat', 'Tất cả', 'tong'], ['chua_lop', 'Chưa vào lớp', 'chua_lop'], ['khoa', 'Đang khóa', 'khoa']];
+async function qtHocSinh() {
+  const ds = h('div', { id: 'dsHocSinh' }), err = h('p', { class: 'err', role: 'alert' }), dem = h('p', { class: 'sec', role: 'status' }), them = h('button', { class: 'btn', id: 'themHS' }, 'Xem thêm');
+  const o = h('input', { class: 'field', id: 'timHS', type: 'search', maxlength: 100, placeholder: 'Gõ tên hoặc Gmail, không cần dấu', autocomplete: 'off' });
+  const nut = HS_LOC.map(([ma, ten]) => h('button', { type: 'button', 'data-loc': ma, onclick: act(() => { loc = ma; return tai(); }, err) }, ten));
+  let loc = 'tat', lan = 0, hen, co = [];
+  const dong = x => h('div', { class: 'item', 'data-hs': x.email }, avatar(x.da_vao ? x.ten : x.email, true),
+    h('span', { class: 'two' }, h('b', {}, x.ten), x.da_vao ? h('small', {}, x.email) : null,
+      h('small', {}, (x.so_lop ? x.so_lop + ' lớp, ' : 'Chưa vào lớp nào, ') + (x.da_vao ? lanCuoi(x.lan_cuoi) : 'chưa đăng nhập lần nào')),
+      x.khoa_luc ? h('span', { class: 'dau do' }, 'Đang khóa từ ' + new Date(x.khoa_luc).toLocaleDateString('vi-VN')) : null),
+    h('span', { class: 'nutyc' }, x.so_lop ? h('button', { class: 'btn sm', 'data-xemlop': '', onclick: act(() => hopLopHS(x), err) }, 'Xem lớp') : null,
+      x.da_vao ? h('button', { class: 'btn sm', 'data-suaten': '', onclick: () => hopTenHS(x, tai) }, 'Sửa tên') : null,
+      h('button', { class: 'btn sm' + (x.khoa_luc ? ' primary' : ''), 'data-khoa': '', onclick: act(async () => {
+        if (!x.khoa_luc && !confirm(`Khóa tài khoản của ${x.ten}${x.da_vao ? ' (' + x.email + ')' : ''}?\nEm này không đăng nhập, vào lớp hay làm bài được cho tới khi bạn mở khóa. Bài và điểm đã có vẫn giữ nguyên.`)) return;
+        await run(sb.rpc('qt_hs_khoa', { p_email: x.email, p_khoa: !x.khoa_luc })); toast((x.khoa_luc ? 'Đã mở khóa cho ' : 'Đã khóa tài khoản của ') + x.ten + '.'); await tai();
+      }, err) }, x.khoa_luc ? 'Mở khóa' : 'Khóa')));
+  // noi = true: tải thêm 50 em nữa vào cuối danh sách
+  async function tai(noi) {
+    const so = ++lan, k = await run(sb.rpc('qt_hoc_sinh', { p_tim: o.value, p_loc: loc, p_bo: noi === true ? co.length : 0 })); if (so !== lan) return;        // đã gõ chữ khác trong lúc chờ
+    co = noi === true ? co.concat(k.ds.filter(x => !co.some(y => y.email === x.email))) : k.ds;
+    nut.forEach((b, i) => { b.setAttribute('aria-pressed', String(b.dataset.loc === loc)); b.textContent = `${HS_LOC[i][1]} (${k[HS_LOC[i][2]].toLocaleString('vi-VN')})`; });
+    dem.textContent = o.value.trim() ? `Tìm thấy ${k.hien.toLocaleString('vi-VN')} em` : `${k.hien.toLocaleString('vi-VN')} học sinh`;
+    ds.replaceChildren(...(co.length ? co.map(dong) : [h('div', { class: 'empty' }, o.value.trim() ? 'Không có em nào khớp. Thử gõ ngắn hơn hoặc chọn Tất cả.' : loc === 'khoa' ? 'Không có tài khoản nào đang bị khóa.' : loc === 'chua_lop' ? 'Em nào cũng đã vào lớp.' : 'Chưa có học sinh nào.')]));
+    them.classList.toggle('hidden', !k.ds.length || co.length >= k.hien);
+  }
+  them.onclick = act(() => tai(true), err);
+  o.oninput = () => { clearTimeout(hen); hen = setTimeout(act(() => tai(), err), 300); };
+  await tai();
+  return [qtDau('Học sinh', 'Tìm học sinh, sửa tên và khóa tài khoản. Trang này không có bài làm hay điểm.'),
+    h('div', { class: 'row timhs' }, h('div', { class: 'grow' }, h('label', { class: 'an', for: 'timHS' }, 'Tìm học sinh'), o), h('div', { class: 'khung', role: 'group', 'aria-label': 'Lọc học sinh' }, nut)), err, dem, ds, them];
+}
+async function hopLopHS(x) {
+  const ds = await run(sb.rpc('qt_hs_lop', { p_email: x.email }));
+  hop('Lớp của ' + x.ten, h('div', { id: 'lopHS' }, ds.length ? ds.map(l => h('div', { class: 'item' }, h('span', { class: 'two' }, h('b', {}, l.ten), h('small', {}, 'Giáo viên: ' + (l.giao_vien || 'chưa có tên')), h('small', {}, 'Vào lớp ' + new Date(l.vao_luc).toLocaleDateString('vi-VN'))))) : h('div', { class: 'empty' }, 'Em này không còn ở lớp nào.')),
+    h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: e => e.currentTarget.closest('dialog').close() }, 'Đóng')));
+}
+function hopTenHS(x, xong) {
+  const o = h('input', { class: 'field', id: 'tenHS', maxlength: 50, required: true, value: x.ten, autocomplete: 'off' }), err = h('p', { class: 'err', role: 'alert' });
+  const d = hop('Sửa tên học sinh', h('form', { onsubmit: act(async () => { const n = await run(sb.rpc('qt_hs_ten', { p_email: x.email, p_ten: o.value })); d.close(); toast('Đã đổi tên thành ' + n + '.'); await xong(); }, err) },
+    h('label', { class: 'l', for: 'tenHS' }, 'Họ và tên'), o, h('p', { class: 'muted', style: 'margin-top:10px' }, x.email + '. Giáo viên sẽ thấy tên mới ở mọi lớp của em.'), err,
+    h('div', { class: 'foot' }, nutHuy(), h('button', { type: 'submit', class: 'btn primary' }, 'Lưu'))));
+}
+
 async function qtGiaoVien() {
   const ds = h('div', { id: 'dsGiaoVien' }), err = h('p', { class: 'err', role: 'alert' }), dem = h('p', { class: 'sec' });
   const o = h('input', { class: 'field', id: 'emailGV', type: 'email', required: true, placeholder: 'giaovien@gmail.com' });

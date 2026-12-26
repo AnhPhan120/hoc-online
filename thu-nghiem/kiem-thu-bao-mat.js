@@ -534,5 +534,31 @@ check(JSON.stringify(await Promise.all(giu.map(dem))) === JSON.stringify(truoc) 
   await q(lan, "delete from class_members where class_id = $1 and email_key = private.email_key($2)", [l.id, "an.nguyen@gmail.com"]).catch(() => 0); await db.query("delete from class_members where class_id = $1 and email like $$an.%$$", [l.id]); check((await ds(lan)).some(x => x.student_id === an && x.vao), "Em đã rời nhóm vẫn còn trong danh sách buổi cũ");
 }
 
+// ---- Quản trị viên quản lý học sinh ----
+{
+  await db.query("insert into private.teachers (email_key, email) values (private.email_key($1), $1) on conflict do nothing", ["co.lan@gmail.com"]); const [chi] = TAI_KHOAN.filter(u => /^chi/.test(u.email)).map(u => u.id);
+  for (const u of [an, binh, chi]) await q(u, "select vao_he_thong()").catch(() => 0);
+  const [l] = await q(lan, "insert into classes (name) values ($1) returning *", ["Lớp quản lý"]); for (const e of ["an.nguyen@gmail.com", "binh.tran@gmail.com", "chuavao@gmail.com"]) await q(lan, "insert into class_members (class_id, email) values ($1, $2)", [l.id, e]);
+  const tu = (t, u, s, p, re) => q(u, s, p).then(() => check(false, t), e => check(re.test(e.message), t, e.message));      // bị từ chối với đúng câu báo
+  const HAM = ["qt_hoc_sinh()", "qt_hs_lop($$an.nguyen@gmail.com$$)", "qt_hs_ten($$an.nguyen@gmail.com$$, $$Tên Khác$$)", "qt_hs_khoa($$binh.tran@gmail.com$$, true)"];
+  for (const [t, u] of [["Học sinh", an], ["Giáo viên", lan], ["Người chưa đăng nhập", null]]) for (const f of HAM) await chan(t + " gọi " + f.split("(")[0], u, "select " + f);
+  for (const u of [an, lan, null]) { await chan("Đọc thẳng bảng khóa", u, "select * from private.tk_khoa"); await chan("Tự gỡ khóa", u, "delete from private.tk_khoa"); } await chan("Lấy danh sách học sinh qua hàm trong", lan, "select * from private.cac_hoc_sinh()");
+  const ds = async (...p) => (await q(qt, "select qt_hoc_sinh($1, $2, $3) j", [p[0] ?? "", p[1] ?? "tat", p[2] ?? 0]))[0].j, khoa = (e, v = true) => q(qt, "select qt_hs_khoa($1, $2)", [e, v]).then(() => "ok", e => e.message);
+  let d = await ds(); check(d.ds.some(x => x.email === "an.nguyen@gmail.com" && x.da_vao && x.so_lop >= 1) && d.ds.some(x => x.email === "chuavao@gmail.com" && !x.da_vao) && !d.ds.some(x => /co\.lan|quan\.tri/.test(x.email)) && d.tong === d.hien, "Danh sách có học sinh, không có giáo viên và quản trị viên", d);
+  check(!/diem|grade|answers|avatar/.test(JSON.stringify(d)), "Danh sách không kèm điểm hay bài làm"); const ten = (await db.query("select full_name from public.profiles where id = $1", [an])).rows[0].full_name; const kd = ten.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  check((await ds(kd)).ds.some(x => x.email === "an.nguyen@gmail.com") && (await ds("AN.NGUYEN@")).hien === 1 && (await ds("%")).hien === 0 && (await ds(null, null, null)).hien === d.tong, "Tìm không dấu, tìm theo Gmail, ký tự lạ không làm sai");
+  check((await ds("", "tat", 1)).ds.length === d.ds.length - 1, "Xem thêm bỏ qua đúng số em đã hiện");
+  check((await q(qt, "select qt_hs_ten($1, $2) t", ["an.nguyen@gmail.com", "  Nguyễn   Văn Ân "]))[0].t === "Nguyễn Văn Ân", "Sửa tên, gộp khoảng trắng"); for (const [e, t] of [["an.nguyen@gmail.com", "12"], ["an.nguyen@gmail.com", ""], ["chuavao@gmail.com", "Tên Mới"], ["co.lan@gmail.com", "Tên Mới"], ["khongco@gmail.com", "Tên Mới"]]) await tu("Sửa tên không hợp lệ: " + e + " " + t, qt, "select qt_hs_ten($1, $2)", [e, t], /Họ tên cần từ|Không tìm thấy học sinh|chưa đăng nhập lần nào/);
+  const [bt] = await q(lan, "insert into assignments (class_id, title) values ($1, $2) returning id", [l.id, "BT khóa"]); await q(lan, "insert into meetings (class_id, code) values ($1, $2)", [l.id, "KHOA01"]);
+  check((await q(an, "select id from classes where id = $1", [l.id])).length === 1, "Trước khi khóa: em thấy lớp"); check(/Chỉ khóa được/.test(await khoa("co.lan@gmail.com")) && /Chỉ khóa được/.test(await khoa("quan.tri@gmail.com")) && /Chỉ khóa được/.test(await khoa("nguoila@gmail.com")), "Không khóa được giáo viên, quản trị viên, người lạ");
+  check(await khoa("An.Nguyen@gmail.com") === "ok" && await khoa("an.nguyen@gmail.com") === "ok", "Khóa được, bấm hai lần không lỗi");
+  for (const [t, s, p] of [["đăng nhập", "select vao_he_thong()"], ["nộp bài", "insert into submissions (assignment_id, note) values ($1, $$x$$)", [bt.id]], ["xin vào lớp", "select xin_vao_lop($1)", [l.code]], ["đổi ảnh", "select dat_anh($$$$)"], ["góp ý", "select gui_gop_y($$abc def$$)"], ["báo đang dùng", "select con_dung()"]]) await tu("Bị khóa: không " + t + " được", an, s, p, /đang bị khóa|row-level security|Hãy đăng nhập bằng/);
+  check((await q(an, "select id from classes")).length === 0 && (await q(an, "select id from assignments")).length === 0 && (await q(an, "select id from meetings")).length === 0, "Bị khóa: không thấy lớp, bài tập, cuộc họp"); await q(an, "select diem_danh($1)", ["KHOA01"]); check((await db.query("select 1 from private.tham_gia t join public.meetings m on m.id = t.meeting_id where m.code = $1", ["KHOA01"])).rows.length === 0, "Bị khóa: không ghi tham gia được");
+  check((await q(binh, "select id from classes where id = $1", [l.id])).length === 1 && (await q(lan, "select email from class_members where class_id = $1", [l.id])).length === 3, "Em khác và giáo viên không bị ảnh hưởng, em bị khóa vẫn còn tên trong lớp");
+  d = await ds("", "khoa"); check(d.khoa === 1 && d.ds.length === 1 && d.ds[0].khoa_luc, "Lọc em đang khóa"); check(await khoa("chuavao@gmail.com") === "ok" && await khoa("chuavao@gmail.com", false) === "ok", "Khóa được cả em chưa đăng nhập");
+  await khoa("an.nguyen@gmail.com", false); check((await q(an, "select vao_he_thong() j"))[0].j.full_name === "Nguyễn Văn Ân" && (await q(an, "select id from classes where id = $1", [l.id])).length === 1, "Mở khóa: vào lại bình thường, giữ tên đã sửa");
+  await khoa("chuavao@gmail.com"); await q(qt, "select cap_giao_vien($1)", ["chuavao@gmail.com"]); check((await db.query("select 1 from private.tk_khoa")).rows.length === 0, "Cấp quyền giáo viên thì tự mở khóa");
+}
+
 console.log(`\n${dat} đạt, ${hong} hỏng`);
 process.exit(hong ? 1 : 0);
