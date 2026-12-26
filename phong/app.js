@@ -10,7 +10,7 @@ let peer = null;
 const state = { role: null, name: '', code: '' };
 
 /* ---------- Đường nối giữa các máy ----------
-   Máy trong phòng nối thẳng với nhau. Mạng nào chặn nối thẳng thì đi qua trạm chuyển tiếp Cloudflare, nếu quản trị viên đã cài (supabase/tram-chuyen-tiep.sql).
+   Máy trong phòng nối thẳng với nhau. Mạng nào chặn nối thẳng thì đi qua trạm chuyển tiếp ExpressTURN, nếu quản trị viên đã cài (supabase/tram-chuyen-tiep.sql).
    Chưa cài, hết mức GB hay hỏi quá lâu thì chỉ nối thẳng. */
 const DO_DUONG = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, DUONG = { iceServers: [DO_DUONG] };
 const MANG_CHAN = 'Mạng bạn đang dùng chặn kết nối tới máy giáo viên. Hãy đổi mạng (đang dùng wifi thì chuyển sang 4G, hoặc ngược lại) rồi bấm Vào phòng lại.';
@@ -20,6 +20,33 @@ async function layTram(hoi) {
     const ds = (x && Array.isArray(x.ice) ? x.ice : []).map(s => ({ ...s, urls: [].concat(s.urls).filter(u => /^turns?:/.test(u) && !/:53(\?|$)/.test(u)) })).filter(s => s.urls.length && s.username);   // trình duyệt chặn cổng 53, để lại chỉ làm chậm
     DUONG.iceServers = [DO_DUONG, ...ds];
   } catch (e) { if (e.code !== 'PGRST202') console.warn('Không lấy được trạm chuyển tiếp, chỉ nối thẳng:', e.message || e); }
+}
+
+// Máy giáo viên đếm số byte đi qua trạm trong phòng, mỗi phút báo một lần để web biết lúc nào phải ngắt.
+// Hai đầu cùng đi qua trạm thì trạm chuyển hai lượt nên tính hai lần
+const demCu = new WeakMap(); let demByte = 0;
+async function demTram(pc) {
+  if (!pc || pc.connectionState === 'closed') return;
+  const r = await pc.getStats();
+  for (const t of r.values()) {
+    if (t.type !== 'transport') continue;
+    const cap = r.get(t.selectedCandidatePairId), n = (t.bytesSent || 0) + (t.bytesReceived || 0);
+    const luot = cap ? [cap.localCandidateId, cap.remoteCandidateId].filter(id => r.get(id)?.candidateType === 'relay').length : 0;
+    demByte += Math.max(0, n - (demCu.get(pc) || 0)) * luot; demCu.set(pc, n);
+  }
+}
+async function baoTram(p_lop) {
+  const n = Math.round(demByte); if (!n) return true;
+  const { error } = await (await KT.noi()).rpc('tram_dem', { p_lop, p_byte: n });
+  if (!error) demByte -= n; else if (error.code !== 'PGRST202') console.warn('Chưa báo được số GB qua trạm:', error.message);
+  return error?.code !== 'PGRST202';
+}
+function chayDem(lop) {
+  let lan = 0;
+  const hen = setInterval(async () => {
+    await Promise.all([...H.participants.values()].flatMap(p => [p.call, p.conn]).map(k => demTram(k && k.peerConnection).catch(() => {})));
+    if (++lan % 4 === 0 && !await baoTram(lop).catch(() => true)) clearInterval(hen);
+  }, 15000);
 }
 
 function show(id) {
@@ -567,7 +594,7 @@ async function startHost() {
   H.placeholderTrack = makePlaceholderTrack();
 
   lobbyMsg('Đang tạo phòng…');
-  if (hopReady) { const hoi = { p_lop: new URLSearchParams(location.search).get('lop') }; await layTram(hoi); setInterval(() => layTram(hoi), 3600000); }     // vé dùng trong 24 giờ, đổi mỗi giờ để em vào muộn vẫn có vé mới
+  if (hopReady) { const hoi = { p_lop: new URLSearchParams(location.search).get('lop') }; await layTram(hoi); setInterval(() => layTram(hoi), 3600000); chayDem(hoi.p_lop); }     // hỏi lại mỗi giờ, phòng khi trạm vừa đổi mật khẩu hoặc vừa ngắt
   openHostPeer(0);
 }
 

@@ -187,17 +187,30 @@ document.addEventListener('visibilitychange', () => { if (songDangXem()) taiSong
 const taiTram = () => run(sb.rpc('qt_tram')).catch(e => { if (!thieuHam(e)) console.warn('Chưa xem được trạm chuyển tiếp:', e); return null; });
 function veTram(t, day) {
   if (!t) return null;
-  const o = t.han ? day('Data đã đi qua trạm', t.gb, t.han, 'GB', 'Tính trong 31 ngày gần nhất.') : h('div', { class: 'card day' }, h('b', {}, 'Trạm đang tắt'), h('small', { class: 'muted' }, `Đã đi qua ${so(t.gb)} GB trong 31 ngày gần nhất.`));
-  const tt = t.thieu ? ['vang', 'Còn thiếu mã trong Vault: ' + t.thieu] : !t.han ? ['', 'Học sinh ở mạng chặn kết nối phải đổi mạng khác'] : t.ngat ? ['do', 'Đã tới mức nên tự ngắt'] : t.chay ? ['', `Đang chạy, tự ngắt khi tới ${t.han} GB`] : ['vang', t.loi ? 'Chưa chạy được: ' + t.loi : 'Đang kết nối với Cloudflare'];
+  const o = t.han ? day('Data đã đi qua trạm', t.gb, t.han, 'GB', 'Web tự đếm gần đúng, tính trong 31 ngày gần nhất.') : h('div', { class: 'card day' }, h('b', {}, 'Trạm đang tắt'), h('small', { class: 'muted' }, `Đã đi qua ${so(t.gb)} GB trong 31 ngày gần nhất.`));
+  const tt = t.thieu ? ['vang', 'Còn thiếu mã trong Vault: ' + t.thieu] : !t.han ? ['', 'Học sinh ở mạng chặn kết nối phải đổi mạng khác'] : t.ngat ? ['do', 'Đã tới mức nên tự ngắt'] : ['', `Trạm đang mở, tự ngắt khi tới ${t.han} GB`];
+  const kq = h('small', { class: 'muted', id: 'kqThuTram', role: 'status' });
   return [h('p', { class: 'sec' }, 'Trạm chuyển tiếp cho phòng họp'), h('div', { class: 'luoi rong', id: 'oTram' }, o,
-    h('div', { class: 'card day ' + tt[0], id: 'tramTT' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Mức tự ngắt'), h('button', { class: 'btn sm', id: 'doiTram', onclick: () => hopTram(t) }, 'Đổi mức')), h('small', { class: 'muted' }, tt[1])))];
+    h('div', { class: 'card day ' + tt[0], id: 'tramTT' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Mức tự ngắt'), h('button', { class: 'btn sm', id: 'doiTram', onclick: () => hopTram(t) }, 'Đổi mức')), h('small', { class: 'muted' }, tt[1]),
+      !t.thieu && h('div', { class: 'row' }, h('button', { class: 'btn sm', id: 'thuTram', onclick: act(async () => { kq.textContent = 'Đang thử…'; try { kq.textContent = await thuTram(await run(sb.rpc('qt_tram_thu'))); } catch (e) { kq.textContent = ''; throw e; } }) }, 'Thử trạm'), kq)))];
+}
+// Nối thử vào trạm: trạm cấp được địa chỉ chuyển tiếp nghĩa là tên và mật khẩu đúng
+function thuTram(ice) {
+  return new Promise(xong => {
+    const pc = new RTCPeerConnection({ iceServers: ice, iceTransportPolicy: 'relay' }), t0 = Date.now(); let sai = false;
+    const het = chu => { clearTimeout(hen); pc.close(); xong(chu); };
+    const hen = setTimeout(() => het(sai ? 'Trạm từ chối: tên hoặc mật khẩu trong Vault chưa đúng, hoặc trạm đã hết phần miễn phí.' : 'Trạm không trả lời. Thử lại sau, hoặc đổi mạng rồi thử lại.'), 10000);
+    pc.onicecandidate = e => { if (e.candidate && / typ relay /.test(e.candidate.candidate)) het(`Trạm chạy tốt, trả lời sau ${so((Date.now() - t0) / 1000)} giây.`); };
+    pc.onicecandidateerror = e => { if (e.errorCode >= 400 && e.errorCode < 500) sai = true; };
+    pc.createDataChannel('thu'); pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => het('Trình duyệt này không thử được. Hãy dùng Chrome hoặc Edge.'));
+  });
 }
 function hopTram(t) {
   const o = h('input', { class: 'field', id: 'mucTram', type: 'number', min: 0, max: 950, step: 1, required: true, value: t.han, 'aria-label': 'Mức tự ngắt, tính bằng GB' }), err = h('p', { class: 'err', role: 'alert' });
   const d = hop('Mức tự ngắt', h('form', { onsubmit: act(async () => {
     await run(sb.rpc('qt_tram_dat', { p_gb: Number(o.value) })); d.close(); toast(Number(o.value) ? `Trạm sẽ tự ngắt khi tới ${Number(o.value)} GB.` : 'Đã tắt trạm.'); await veMuc();
   }, err) }, h('label', { class: 'l', for: 'mucTram' }, 'Ngắt khi dùng tới (GB)'), o,
-    h('p', { class: 'muted', style: 'margin-top:10px' }, 'Từ 0 đến 950. Cloudflare miễn phí 1.000 GB mỗi tháng. Để 0 là tắt trạm. Khi ngắt, học sinh đang đi qua trạm sẽ rời phòng.'), err,
+    h('p', { class: 'muted', style: 'margin-top:10px' }, 'Từ 0 đến 950. Trạm miễn phí 1.000 GB mỗi tháng. Để 0 là tắt trạm. Khi ngắt, em đang học vẫn học tiếp, em vào sau không đi qua trạm được nữa.'), err,
     h('div', { class: 'foot' }, nutHuy(), h('button', { type: 'submit', class: 'btn primary' }, 'Lưu'))));
 }
 async function qtTongQuan() {

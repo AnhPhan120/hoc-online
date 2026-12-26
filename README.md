@@ -56,21 +56,19 @@ Bot gửi báo cáo dung lượng lúc 8 giờ sáng mỗi ngày, và cảnh bá
 
 **Trạm chuyển tiếp cho phòng họp** (không bắt buộc)
 
-Một số mạng 4G, wifi trường hoặc công ty chặn các máy nối thẳng với nhau, nên học sinh dùng mạng đó không vào phòng họp được. Trạm của Cloudflare chuyển hình và tiếng giúp các em này. Cloudflare miễn phí 1.000 GB mỗi tháng, vượt thì tính 0,05 USD mỗi GB. Web tự ngắt trạm khi dùng tới **950 GB** trong 31 ngày gần nhất.
-1. Vào **dash.cloudflare.com** → **Realtime** → **TURN Server**, tạo một khóa. Chép lại **ID** và **phần bí mật** (phần bí mật chỉ hiện một lần).
-2. Bấm ảnh tài khoản → **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**. Chọn quyền **Account**, **Account Analytics**, **Read** rồi tạo. Token này chỉ xem được số liệu.
-3. Trong Supabase, vào **Integrations → Vault**, thêm 4 mục:
+Một số mạng 4G, wifi trường hoặc công ty chặn các máy nối thẳng với nhau, nên học sinh dùng mạng đó không vào phòng họp được. Trạm của ExpressTURN chuyển hình và tiếng giúp các em này. Gói miễn phí cho 1.000 GB mỗi tháng. Web tự đếm gần đúng và ngừng dùng trạm khi tới **950 GB** trong 31 ngày gần nhất.
+1. Vào **expressturn.com**, tạo tài khoản miễn phí. Trang của tài khoản có sẵn **tên người dùng** và **mật khẩu** của trạm.
+2. Trong Supabase, vào **Integrations → Vault**, thêm 2 mục:
 
 | Tên mục | Dán gì vào |
 |---|---|
-| `cf_tai_khoan` | Mã tài khoản Cloudflare (Account ID, dãy 32 ký tự ngay sau `dash.cloudflare.com/` trên thanh địa chỉ) |
-| `cf_so_lieu` | Token vừa tạo ở bước 2 |
-| `tram_id` | ID của khóa ở bước 1 |
-| `tram_khoa` | Phần bí mật của khóa ở bước 1 |
+| `tram_ten` | Tên người dùng của trạm |
+| `tram_mat_khau` | Mật khẩu của trạm |
 
-4. Vào **SQL Editor**, dán toàn bộ file `supabase/tram-chuyen-tiep.sql` rồi bấm **Run**. Đợi 5 phút rồi chạy lại, hiện **ĐÃ XONG** là trạm đang chạy. Nếu còn thiếu gì, dòng kết quả ghi rõ cần sửa mục nào.
+3. Vào **SQL Editor**, dán toàn bộ file `supabase/tram-chuyen-tiep.sql` rồi bấm **Run**. Hiện **ĐÃ XONG** là được, còn thiếu gì thì dòng kết quả ghi rõ.
+4. Mở trang quản trị, mục **Tổng quan**, bấm **Thử trạm**. Hiện **Trạm chạy tốt** là mật khẩu đúng.
 
-Xem số GB đã dùng và đổi mức tự ngắt ở mục **Tổng quan**. Đặt mức 0 là tắt trạm. Không gửi các mã này cho ai.
+Xem số GB đã dùng và đổi mức tự ngắt cũng ở **Tổng quan**. Đặt mức 0 là tắt trạm. Không gửi mật khẩu cho ai. Nếu số GB tăng bất thường, bấm làm mới mật khẩu ở ExpressTURN rồi sửa lại mục `tram_mat_khau`.
 
 **Bot Telegram nhận góp ý** (không bắt buộc, làm sau khi bot dung lượng đã kết nối)
 1. Tạo thêm một bot bằng **@BotFather**, rồi mở bot đó và bấm **Start**.
